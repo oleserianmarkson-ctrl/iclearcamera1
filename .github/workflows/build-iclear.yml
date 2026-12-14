@@ -74,7 +74,6 @@ jobs:
                   minSdk = 24
                   targetSdk = 35
                   versionCode = 6
-
                   versionName = "1.5-iclear-natural"
               }
 
@@ -476,6 +475,7 @@ jobs:
           package com.profmark.iclearcamera
 
           import android.Manifest
+          import android.annotation.SuppressLint
           import android.content.ContentValues
           import android.content.pm.PackageManager
           import android.graphics.Bitmap
@@ -515,9 +515,9 @@ jobs:
           import androidx.camera.lifecycle.ProcessCameraProvider
           import androidx.camera.view.PreviewView
           import androidx.core.content.ContextCompat
-          import com.google.android.gms.tasks.Tasks
           import com.google.mlkit.vision.common.InputImage
           import com.google.mlkit.vision.segmentation.Segmentation
+          import com.google.mlkit.vision.segmentation.SegmentationMask
           import com.google.mlkit.vision.segmentation.Segmenter
           import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
           import kotlinx.coroutines.CoroutineScope
@@ -525,6 +525,7 @@ jobs:
           import kotlinx.coroutines.SupervisorJob
           import kotlinx.coroutines.cancel
           import kotlinx.coroutines.launch
+          import kotlinx.coroutines.suspendCancellableCoroutine
           import kotlinx.coroutines.withContext
           import java.io.ByteArrayOutputStream
           import java.nio.FloatBuffer
@@ -534,6 +535,7 @@ jobs:
           import java.util.concurrent.Executors
           import java.util.concurrent.atomic.AtomicBoolean
           import java.util.concurrent.atomic.AtomicInteger
+          import kotlin.coroutines.resume
 
           class MainActivity : AppCompatActivity() {
 
@@ -569,7 +571,7 @@ jobs:
               private var flashMode = ImageCapture.FLASH_MODE_OFF
               private var currentMode = PhotoMode.PHOTO
               private var styleIndex = 0
-              private val styles = ClarityStyle.values()
+              private val styles = ClarityStyle.entries.toTypedArray()
               private var currentZoomRatio = 1.0f
               private var currentEvIndex = 0
               private var timerSeconds = 0
@@ -645,6 +647,7 @@ jobs:
 
               private fun activeStyle(): ClarityStyle = styles[styleIndex]
 
+              @SuppressLint("ClickableViewAccessibility")
               private fun setupControls() {
                   val flashBtn = findViewById<Button>(R.id.flashToggleBtn)
                   flashBtn.setOnClickListener {
@@ -729,9 +732,10 @@ jobs:
                       }
                   })
 
-                  viewFinder.setOnTouchListener { _, event ->
+                  viewFinder.setOnTouchListener { v, event ->
                       scaleDetector.onTouchEvent(event)
                       if (!scaleDetector.isInProgress && event.action == MotionEvent.ACTION_UP) {
+                          v.performClick()
                           showFocusReticleAt(event.x, event.y)
                           val factory = viewFinder.meteringPointFactory
                           val point = factory.createPoint(event.x, event.y)
@@ -879,36 +883,55 @@ jobs:
                   }, ContextCompat.getMainExecutor(this))
               }
 
+              private suspend fun awaitSegmentation(segmenter: Segmenter, image: InputImage): SegmentationMask? =
+                  suspendCancellableCoroutine { continuation ->
+                      segmenter.process(image)
+                          .addOnSuccessListener { mask ->
+                              if (continuation.isActive) continuation.resume(mask)
+                          }
+                          .addOnFailureListener {
+                              if (continuation.isActive) continuation.resume(null)
+                          }
+                  }
+
               @OptIn(ExperimentalGetImage::class)
               private fun analyzeLiveFrame(imageProxy: ImageProxy) {
-                  try {
-                      if (!isAnalyzingFrame.compareAndSet(false, true)) {
-                          return
-                      }
-                      val mediaImage = imageProxy.image
-                      if (mediaImage == null) {
-                          isAnalyzingFrame.set(false)
-                          return
-                      }
+                  if (!isAnalyzingFrame.compareAndSet(false, true)) {
+                      imageProxy.close()
+                      return
+                  }
+                  val mediaImage = imageProxy.image
+                  if (mediaImage == null) {
+                      isAnalyzingFrame.set(false)
+                      imageProxy.close()
+                      return
+                  }
 
-                      val rotation = imageProxy.imageInfo.rotationDegrees
-                      val inputImage = InputImage.fromMediaImage(mediaImage, rotation)
-                      val mask = Tasks.await(streamSegmenter.process(inputImage))
-                      val maskBitmap = buildLiveDepthMaskBitmap(mask.buffer, mask.width, mask.height, rotation)
+                  val rotation = imageProxy.imageInfo.rotationDegrees
+                  val inputImage = InputImage.fromMediaImage(mediaImage, rotation)
 
-                      runOnUiThread {
+                  uiScope.launch {
+                      try {
+                          val mask = withContext(Dispatchers.IO) {
+                              awaitSegmentation(streamSegmenter, inputImage)
+                          }
+                          val maskBitmap = mask?.let {
+                              withContext(Dispatchers.Default) {
+                                  buildLiveDepthMaskBitmap(it.buffer, it.width, it.height, rotation)
+                              }
+                          }
                           if (maskBitmap != null) {
                               liveAiMaskView.setImageBitmap(maskBitmap)
                               liveAiMaskView.visibility = View.VISIBLE
                           } else {
                               liveAiMaskView.visibility = View.GONE
                           }
+                      } catch (_: Exception) {
+                          // Keep live preview running smoothly if a frame fails analysis.
+                      } finally {
+                          isAnalyzingFrame.set(false)
+                          imageProxy.close()
                       }
-                  } catch (_: Exception) {
-                      // Keep live preview running smoothly if a frame fails analysis.
-                  } finally {
-                      isAnalyzingFrame.set(false)
-                      imageProxy.close()
                   }
               }
 
@@ -1120,7 +1143,7 @@ jobs:
                   return out
               }
 
-              private fun applyNaturalPolishWithSegmentation(
+              private suspend fun applyNaturalPolishWithSegmentation(
                   source: Bitmap,
                   style: ClarityStyle,
                   mode: PhotoMode
@@ -1134,7 +1157,11 @@ jobs:
 
                   return try {
                       val inputImage = InputImage.fromBitmap(source, 0)
-                      val segmentationMask = Tasks.await(captureSegmenter.process(inputImage))
+                      val segmentationMask = awaitSegmentation(captureSegmenter, inputImage)
+                          ?: run {
+                              if (!softBackground.isRecycled) softBackground.recycle()
+                              return enhancedSubject
+                          }
                       val maskBuffer: FloatBuffer = segmentationMask.buffer
                       val maskWidth = segmentationMask.width
                       val maskHeight = segmentationMask.height
