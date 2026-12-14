@@ -72,8 +72,8 @@ jobs:
                   applicationId = "com.profmark.iclearcamera"
                   minSdk = 24
                   targetSdk = 35
-                  versionCode = 1
-                  versionName = "1.0-iclear-photo"
+                  versionCode = 2
+                  versionName = "1.1-iclear-fast"
               }
 
               buildTypes {
@@ -91,7 +91,7 @@ jobs:
           }
 
           dependencies {
-              val cameraxVersion = "1.7.0"
+              val cameraxVersion = "1.4.1"
               implementation("androidx.core:core-ktx:1.13.1")
               implementation("androidx.appcompat:appcompat:1.7.0")
               implementation("com.google.android.material:material:1.12.0")
@@ -255,7 +255,7 @@ jobs:
                   android:background="@color/iclear_panel"
                   android:paddingHorizontal="14dp"
                   android:paddingVertical="5dp"
-                  android:text="iClear Photo • Ready"
+                  android:text="iClear Photo • Fast"
                   android:textColor="@color/iclear_gold"
                   android:textSize="12sp"
                   android:textStyle="bold"
@@ -454,6 +454,7 @@ jobs:
           import android.graphics.Color
           import android.graphics.ColorMatrix
           import android.graphics.ColorMatrixColorFilter
+          import android.graphics.Matrix
           import android.graphics.Paint
           import android.os.Build
           import android.os.Bundle
@@ -640,7 +641,7 @@ jobs:
                       if (timerSeconds > 0) {
                           runCountdownAndCapture(timerSeconds)
                       } else {
-                          captureFusedPhoto()
+                          captureFastPhoto()
                       }
                   }
 
@@ -696,7 +697,11 @@ jobs:
               }
 
               private fun updateStatusBadge(extra: String? = null) {
-                  val base = "iClear ${currentMode.name} • ${currentStyle.label}"
+                  val base = if (currentMode == PhotoMode.PHOTO) {
+                      "iClear PHOTO • ${currentStyle.label} • Fast"
+                  } else {
+                      "iClear ${currentMode.name} • ${currentStyle.label}"
+                  }
                   statusBadge.text = if (extra != null) "$base • $extra" else base
               }
 
@@ -711,7 +716,7 @@ jobs:
 
                       override fun onFinish() {
                           countdownText.visibility = View.GONE
-                          captureFusedPhoto()
+                          captureFastPhoto()
                       }
                   }.start()
               }
@@ -720,34 +725,51 @@ jobs:
                   val cameraProviderFuture = ProcessCameraProvider.getInstance(this)
                   cameraProviderFuture.addListener({
                       val cameraProvider = cameraProviderFuture.get()
-                      val extensionsFuture = ExtensionsManager.getInstanceAsync(this, cameraProvider)
+                      val baseSelector = CameraSelector.Builder().requireLensFacing(lensFacing).build()
 
+                      val preview = Preview.Builder().build().also {
+                          it.setSurfaceProvider(viewFinder.surfaceProvider)
+                      }
+
+                      val captureMode = if (currentMode == PhotoMode.PHOTO && flashMode == ImageCapture.FLASH_MODE_OFF) {
+                          ImageCapture.CAPTURE_MODE_ZERO_SHUTTER_LAG
+                      } else {
+                          ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
+                      }
+
+                      imageCapture = ImageCapture.Builder()
+                          .setCaptureMode(captureMode)
+                          .setFlashMode(flashMode)
+                          .build()
+
+                      if (currentMode == PhotoMode.PHOTO) {
+                          try {
+                              cameraProvider.unbindAll()
+                              camera = cameraProvider.bindToLifecycle(this, baseSelector, preview, imageCapture)
+                              updateStatusBadge("Instant")
+                              setupExposureControl()
+                          } catch (e: Exception) {
+                              Toast.makeText(this, "Camera init failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                          }
+                          return@addListener
+                      }
+
+                      val extensionsFuture = ExtensionsManager.getInstanceAsync(this, cameraProvider)
                       extensionsFuture.addListener({
                           val extensionsManager = extensionsFuture.get()
-                          val baseSelector = CameraSelector.Builder().requireLensFacing(lensFacing).build()
-
                           val desiredExtension = when (currentMode) {
-                              PhotoMode.PHOTO -> ExtensionMode.HDR
                               PhotoMode.PORTRAIT -> ExtensionMode.BOKEH
                               PhotoMode.NIGHT -> ExtensionMode.NIGHT
+                              PhotoMode.PHOTO -> ExtensionMode.NONE
                           }
 
                           val finalSelector = if (extensionsManager.isExtensionAvailable(baseSelector, desiredExtension)) {
-                              updateStatusBadge("${desiredExtension} On")
+                              updateStatusBadge("Ext On")
                               extensionsManager.getExtensionEnabledCameraSelector(baseSelector, desiredExtension)
                           } else {
-                              updateStatusBadge("Auto Blend")
+                              updateStatusBadge("2x Blend")
                               baseSelector
                           }
-
-                          val preview = Preview.Builder().build().also {
-                              it.setSurfaceProvider(viewFinder.surfaceProvider)
-                          }
-
-                          imageCapture = ImageCapture.Builder()
-                              .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                              .setFlashMode(flashMode)
-                              .build()
 
                           try {
                               cameraProvider.unbindAll()
@@ -781,12 +803,12 @@ jobs:
                   })
               }
 
-              private fun captureFusedPhoto() {
+              private fun captureFastPhoto() {
                   val capture = imageCapture ?: return
                   isCapturing = true
-                  updateStatusBadge("Fusing 4 frames...")
+                  val targetFrames = if (currentMode == PhotoMode.PHOTO) 1 else 2
+                  updateStatusBadge(if (targetFrames == 1) "Snapping..." else "Blending 2...")
 
-                  val targetFrames = 4
                   val capturedBitmaps = mutableListOf<Bitmap>()
                   val completedCount = AtomicInteger(0)
 
@@ -802,7 +824,8 @@ jobs:
                           ContextCompat.getMainExecutor(this),
                           object : ImageCapture.OnImageCapturedCallback() {
                               override fun onCaptureSuccess(image: ImageProxy) {
-                                  val bmp = imageProxyToBitmap(image)
+                                  val rotation = image.imageInfo.rotationDegrees
+                                  val bmp = imageProxyToRotatedBitmap(image, rotation)
                                   image.close()
                                   if (bmp != null) {
                                       synchronized(capturedBitmaps) {
@@ -824,12 +847,20 @@ jobs:
                   captureNextFrame()
               }
 
-              private fun imageProxyToBitmap(image: ImageProxy): Bitmap? {
+              private fun imageProxyToRotatedBitmap(image: ImageProxy, rotationDegrees: Int): Bitmap? {
                   return try {
                       val buffer = image.planes[0].buffer
                       val bytes = ByteArray(buffer.remaining())
                       buffer.get(bytes)
-                      BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                      val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+                      if (rotationDegrees == 0) {
+                          decoded
+                      } else {
+                          val matrix = Matrix().apply { postRotate(rotationDegrees.toFloat()) }
+                          val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+                          if (!decoded.isRecycled && rotated != decoded) decoded.recycle()
+                          rotated
+                      }
                   } catch (_: Exception) {
                       null
                   }
@@ -845,12 +876,16 @@ jobs:
                           return@withContext
                       }
 
-                      val merged = mergeFramesFast(frames)
-                      val styled = applyStyleGrade(merged, currentStyle)
+                      val baseBitmap = if (frames.size == 1) {
+                          frames.first().copy(Bitmap.Config.ARGB_8888, true)
+                      } else {
+                          mergeFramesFast(frames)
+                      }
+                      val styled = applyStyleGrade(baseBitmap, currentStyle)
                       val savedOk = saveBitmapToGallery(styled)
 
                       frames.forEach { if (!it.isRecycled) it.recycle() }
-                      if (!merged.isRecycled && merged != styled) merged.recycle()
+                      if (!baseBitmap.isRecycled && baseBitmap != styled) baseBitmap.recycle()
                       if (!styled.isRecycled) styled.recycle()
 
                       withContext(Dispatchers.Main) {
@@ -968,7 +1003,7 @@ jobs:
                       val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
                       contentResolver.openOutputStream(uri)?.use { out ->
                           val stream = ByteArrayOutputStream()
-                          bitmap.compress(Bitmap.CompressFormat.JPEG, 96, stream)
+                          bitmap.compress(Bitmap.CompressFormat.JPEG, 92, stream)
                           out.write(stream.toByteArray())
                       } ?: return false
                       true
