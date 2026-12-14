@@ -22,6 +22,7 @@ jobs:
       - name: Generate iClear Camera Photo Project Files
         run: |
           mkdir -p app/src/main/java/com/profmark/iclearcamera
+          mkdir -p app/src/main/res/drawable
           mkdir -p app/src/main/res/layout
           mkdir -p app/src/main/res/values
 
@@ -72,8 +73,8 @@ jobs:
                   applicationId = "com.profmark.iclearcamera"
                   minSdk = 24
                   targetSdk = 35
-                  versionCode = 2
-                  versionName = "1.1-iclear-fast"
+                  versionCode = 3
+                  versionName = "1.2-iclear-pro-view"
               }
 
               buildTypes {
@@ -141,6 +142,18 @@ jobs:
           </resources>
           EOF
 
+          cat << 'EOF' > app/src/main/res/drawable/focus_reticle.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"
+              android:shape="rectangle">
+              <stroke
+                  android:width="2dp"
+                  android:color="#FFD700" />
+              <corners android:radius="8dp" />
+              <solid android:color="#18FFD700" />
+          </shape>
+          EOF
+
           cat << 'EOF' > app/src/main/res/layout/activity_main.xml
           <?xml version="1.0" encoding="utf-8"?>
           <androidx.constraintlayout.widget.ConstraintLayout
@@ -155,6 +168,23 @@ jobs:
                   android:layout_width="match_parent"
                   android:layout_height="match_parent"
                   app:scaleType="fillCenter" />
+
+              <!-- Live Style Tone Tint Overlay -->
+              <View
+                  android:id="@+id/liveStyleOverlay"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:background="#00000000"
+                  android:clickable="false" />
+
+              <!-- Tap-to-Focus Reticle -->
+              <View
+                  android:id="@+id/focusReticle"
+                  android:layout_width="76dp"
+                  android:layout_height="76dp"
+                  android:background="@drawable/focus_reticle"
+                  android:visibility="gone"
+                  android:clickable="false" />
 
               <!-- Rule of Thirds 3x3 Grid Overlay -->
               <LinearLayout
@@ -238,15 +268,15 @@ jobs:
                       android:id="@+id/styleCycleBtn"
                       android:layout_width="0dp"
                       android:layout_height="38dp"
-                      android:layout_weight="1.2"
+                      android:layout_weight="1.25"
                       android:layout_marginHorizontal="3dp"
                       android:backgroundTint="@color/iclear_panel"
-                      android:text="Natural"
+                      android:text="iPhone Pro"
                       android:textColor="@color/iclear_gold"
                       android:textSize="11sp" />
               </LinearLayout>
 
-              <!-- Status / Fusion Badge -->
+              <!-- Status / Live Telemetry Pill -->
               <TextView
                   android:id="@+id/statusBadge"
                   android:layout_width="wrap_content"
@@ -255,7 +285,7 @@ jobs:
                   android:background="@color/iclear_panel"
                   android:paddingHorizontal="14dp"
                   android:paddingVertical="5dp"
-                  android:text="iClear Photo • Fast"
+                  android:text="iClear PRO • iPhone Pro • 1.0x • EV 0"
                   android:textColor="@color/iclear_gold"
                   android:textSize="12sp"
                   android:textStyle="bold"
@@ -361,7 +391,7 @@ jobs:
                       android:layout_weight="1" />
               </LinearLayout>
 
-              <!-- Photo Modes Row (Video excluded for later addition) -->
+              <!-- Photo Modes Row -->
               <LinearLayout
                   android:id="@+id/modeRow"
                   android:layout_width="wrap_content"
@@ -476,6 +506,8 @@ jobs:
           import androidx.camera.core.ImageCaptureException
           import androidx.camera.core.ImageProxy
           import androidx.camera.core.Preview
+          import androidx.camera.core.resolutionselector.ResolutionSelector
+          import androidx.camera.core.resolutionselector.ResolutionStrategy
           import androidx.camera.extensions.ExtensionMode
           import androidx.camera.extensions.ExtensionsManager
           import androidx.camera.lifecycle.ProcessCameraProvider
@@ -495,16 +527,18 @@ jobs:
           class MainActivity : AppCompatActivity() {
 
               private enum class PhotoMode { PHOTO, PORTRAIT, NIGHT }
-              private enum class ClarityStyle(val label: String) {
-                  NATURAL("Natural"),
-                  CRISP("Crisp"),
-                  VIBRANT("Vibrant"),
-                  WARM("Warm Gold")
+              private enum class ClarityStyle(val label: String, val overlayColor: Int) {
+                  IPHONE_PRO("iPhone Pro", Color.argb(14, 255, 248, 232)),
+                  CRISP("Crisp", Color.argb(18, 220, 238, 255)),
+                  VIBRANT("Vibrant", Color.argb(20, 255, 225, 190)),
+                  WARM("Warm Gold", Color.argb(28, 255, 195, 110))
               }
 
               private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
               private lateinit var viewFinder: PreviewView
+              private lateinit var liveStyleOverlay: View
+              private lateinit var focusReticle: View
               private lateinit var statusBadge: TextView
               private lateinit var exposureSlider: SeekBar
               private lateinit var gridOverlay: View
@@ -516,7 +550,9 @@ jobs:
               private var lensFacing = CameraSelector.LENS_FACING_BACK
               private var flashMode = ImageCapture.FLASH_MODE_OFF
               private var currentMode = PhotoMode.PHOTO
-              private var currentStyle = ClarityStyle.NATURAL
+              private var currentStyle = ClarityStyle.IPHONE_PRO
+              private var currentZoomRatio = 1.0f
+              private var currentEvIndex = 0
               private var timerSeconds = 0
               private var isCapturing = false
 
@@ -535,6 +571,8 @@ jobs:
                   setContentView(R.layout.activity_main)
 
                   viewFinder = findViewById(R.id.viewFinder)
+                  liveStyleOverlay = findViewById(R.id.liveStyleOverlay)
+                  focusReticle = findViewById(R.id.focusReticle)
                   statusBadge = findViewById(R.id.statusBadge)
                   exposureSlider = findViewById(R.id.exposureSlider)
                   gridOverlay = findViewById(R.id.gridOverlay)
@@ -555,6 +593,7 @@ jobs:
                   )
 
                   setupControls()
+                  applyLiveStyleVisuals()
 
                   if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
                       == PackageManager.PERMISSION_GRANTED
@@ -608,10 +647,12 @@ jobs:
                   }
 
                   val styleBtn = findViewById<Button>(R.id.styleCycleBtn)
+                  styleBtn.text = currentStyle.label
                   styleBtn.setOnClickListener {
                       val values = ClarityStyle.entries
                       currentStyle = values[(currentStyle.ordinal + 1) % values.size]
                       styleBtn.text = currentStyle.label
+                      applyLiveStyleVisuals()
                       updateStatusBadge()
                   }
 
@@ -647,8 +688,8 @@ jobs:
 
                   val scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
                       override fun onScale(detector: ScaleGestureDetector): Boolean {
-                          val currentZoom = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1.0f
-                          applyZoomRatio(currentZoom * detector.scaleFactor)
+                          val zoomNow = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: currentZoomRatio
+                          applyZoomRatio(zoomNow * detector.scaleFactor)
                           return true
                       }
                   })
@@ -656,6 +697,7 @@ jobs:
                   viewFinder.setOnTouchListener { _, event ->
                       scaleDetector.onTouchEvent(event)
                       if (!scaleDetector.isInProgress && event.action == MotionEvent.ACTION_UP) {
+                          showFocusReticleAt(event.x, event.y)
                           val factory = viewFinder.meteringPointFactory
                           val point = factory.createPoint(event.x, event.y)
                           val action = FocusMeteringAction.Builder(point).build()
@@ -663,6 +705,33 @@ jobs:
                       }
                       true
                   }
+              }
+
+              private fun showFocusReticleAt(x: Float, y: Float) {
+                  val half = focusReticle.width / 2f
+                  focusReticle.translationX = (x - half).coerceAtLeast(0f)
+                  focusReticle.translationY = (y - half).coerceAtLeast(0f)
+                  focusReticle.alpha = 1f
+                  focusReticle.scaleX = 1.25f
+                  focusReticle.scaleY = 1.25f
+                  focusReticle.visibility = View.VISIBLE
+                  focusReticle.animate()
+                      .scaleX(1.0f)
+                      .scaleY(1.0f)
+                      .setDuration(160)
+                      .withEndAction {
+                          focusReticle.animate()
+                              .alpha(0f)
+                              .setStartDelay(550)
+                              .setDuration(220)
+                              .withEndAction { focusReticle.visibility = View.GONE }
+                              .start()
+                      }
+                      .start()
+              }
+
+              private fun applyLiveStyleVisuals() {
+                  liveStyleOverlay.setBackgroundColor(currentStyle.overlayColor)
               }
 
               private fun highlightModeButton(active: PhotoMode) {
@@ -680,9 +749,9 @@ jobs:
               private fun applyZoomRatio(requestedZoom: Float) {
                   val zoomState = camera?.cameraInfo?.zoomState?.value ?: return
                   val clamped = requestedZoom.coerceIn(zoomState.minZoomRatio, zoomState.maxZoomRatio)
+                  currentZoomRatio = clamped
                   camera?.cameraControl?.setZoomRatio(clamped)
-                  val label = String.format(Locale.US, "%.1fx", clamped)
-                  statusBadge.text = "iClear ${currentMode.name} • $label"
+                  updateStatusBadge()
 
                   zoomButtons.forEach { (preset, btn) ->
                       val isSelected = kotlin.math.abs(preset - clamped) < 0.15f
@@ -697,11 +766,9 @@ jobs:
               }
 
               private fun updateStatusBadge(extra: String? = null) {
-                  val base = if (currentMode == PhotoMode.PHOTO) {
-                      "iClear PHOTO • ${currentStyle.label} • Fast"
-                  } else {
-                      "iClear ${currentMode.name} • ${currentStyle.label}"
-                  }
+                  val zoomText = String.format(Locale.US, "%.1fx", currentZoomRatio)
+                  val evText = if (currentEvIndex > 0) "+$currentEvIndex" else "$currentEvIndex"
+                  val base = "iClear ${currentMode.name} • ${currentStyle.label} • $zoomText • EV $evText"
                   statusBadge.text = if (extra != null) "$base • $extra" else base
               }
 
@@ -719,6 +786,16 @@ jobs:
                           captureFastPhoto()
                       }
                   }.start()
+              }
+
+              private fun buildHighResSelector(): ResolutionSelector {
+                  val strategy = ResolutionStrategy(
+                      ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY,
+                      ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
+                  )
+                  return ResolutionSelector.Builder()
+                      .setResolutionStrategy(strategy)
+                      .build()
               }
 
               private fun startCamera() {
@@ -739,6 +816,7 @@ jobs:
 
                       imageCapture = ImageCapture.Builder()
                           .setCaptureMode(captureMode)
+                          .setResolutionSelector(buildHighResSelector())
                           .setFlashMode(flashMode)
                           .build()
 
@@ -746,7 +824,8 @@ jobs:
                           try {
                               cameraProvider.unbindAll()
                               camera = cameraProvider.bindToLifecycle(this, baseSelector, preview, imageCapture)
-                              updateStatusBadge("Instant")
+                              currentZoomRatio = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1.0f
+                              updateStatusBadge("MaxRes")
                               setupExposureControl()
                           } catch (e: Exception) {
                               Toast.makeText(this, "Camera init failed: ${e.message}", Toast.LENGTH_SHORT).show()
@@ -774,6 +853,7 @@ jobs:
                           try {
                               cameraProvider.unbindAll()
                               camera = cameraProvider.bindToLifecycle(this, finalSelector, preview, imageCapture)
+                              currentZoomRatio = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1.0f
                               setupExposureControl()
                           } catch (e: Exception) {
                               Toast.makeText(this, "Camera init failed: ${e.message}", Toast.LENGTH_SHORT).show()
@@ -788,13 +868,18 @@ jobs:
 
                   val range = exposureState.exposureCompensationRange
                   exposureSlider.max = (range.upper - range.lower).coerceAtLeast(1)
-                  exposureSlider.progress = (-range.lower).coerceIn(0, exposureSlider.max)
+                  val zeroIndex = (-range.lower).coerceIn(0, exposureSlider.max)
+                  exposureSlider.progress = zeroIndex
+                  currentEvIndex = (zeroIndex + range.lower).coerceIn(range.lower, range.upper)
+                  updateStatusBadge()
 
                   exposureSlider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                       override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                           if (fromUser) {
                               val index = (progress + range.lower).coerceIn(range.lower, range.upper)
+                              currentEvIndex = index
                               camera?.cameraControl?.setExposureCompensationIndex(index)
+                              updateStatusBadge()
                           }
                       }
 
@@ -950,32 +1035,42 @@ jobs:
 
                   val matrix = ColorMatrix().apply {
                       when (style) {
-                          ClarityStyle.NATURAL -> {
-                              setSaturation(1.06f)
-                          }
-                          ClarityStyle.CRISP -> {
-                              setSaturation(1.10f)
+                          ClarityStyle.IPHONE_PRO -> {
+                              setSaturation(1.09f)
                               postConcat(
                                   ColorMatrix(
                                       floatArrayOf(
-                                          1.08f, 0f, 0f, 0f, -6f,
-                                          0f, 1.08f, 0f, 0f, -6f,
-                                          0f, 0f, 1.08f, 0f, -6f,
+                                          1.04f, 0f, 0f, 0f, 2f,
+                                          0f, 1.04f, 0f, 0f, 2f,
+                                          0f, 0f, 1.03f, 0f, 1f,
+                                          0f, 0f, 0f, 1f, 0f
+                                      )
+                                  )
+                              )
+                          }
+                          ClarityStyle.CRISP -> {
+                              setSaturation(1.12f)
+                              postConcat(
+                                  ColorMatrix(
+                                      floatArrayOf(
+                                          1.09f, 0f, 0f, 0f, -6f,
+                                          0f, 1.09f, 0f, 0f, -6f,
+                                          0f, 0f, 1.09f, 0f, -6f,
                                           0f, 0f, 0f, 1f, 0f
                                       )
                                   )
                               )
                           }
                           ClarityStyle.VIBRANT -> {
-                              setSaturation(1.25f)
+                              setSaturation(1.26f)
                           }
                           ClarityStyle.WARM -> {
-                              setSaturation(1.12f)
+                              setSaturation(1.14f)
                               postConcat(
                                   ColorMatrix(
                                       floatArrayOf(
-                                          1.06f, 0f, 0f, 0f, 8f,
-                                          0f, 1.02f, 0f, 0f, 3f,
+                                          1.07f, 0f, 0f, 0f, 8f,
+                                          0f, 1.03f, 0f, 0f, 3f,
                                           0f, 0f, 0.94f, 0f, -4f,
                                           0f, 0f, 0f, 1f, 0f
                                       )
@@ -1003,7 +1098,7 @@ jobs:
                       val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
                       contentResolver.openOutputStream(uri)?.use { out ->
                           val stream = ByteArrayOutputStream()
-                          bitmap.compress(Bitmap.CompressFormat.JPEG, 92, stream)
+                          bitmap.compress(Bitmap.CompressFormat.JPEG, 96, stream)
                           out.write(stream.toByteArray())
                       } ?: return false
                       true
