@@ -778,11 +778,8 @@ jobs:
               }
 
               private fun buildHighResSelector(): ResolutionSelector {
-                  val strategy = ResolutionStrategy.Builder(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
-                      .setFallbackRule(ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)
-                      .build()
                   return ResolutionSelector.Builder()
-                      .setResolutionStrategy(strategy)
+                      .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
                       .build()
               }
 
