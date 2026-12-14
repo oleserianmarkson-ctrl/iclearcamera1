@@ -1,116 +1,480 @@
 name: Build iClear Camera APK
+
 on:
-  workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [ "main" ]
+  workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
-          cache: gradle
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-      - name: Create project files
+
+      - name: Generate iClear Camera Photo Project Files
         run: |
-          mkdir -p app/src/main/java/com/example/icleartest
+          mkdir -p app/src/main/java/com/profmark/iclearcamera
+          mkdir -p app/src/main/res/drawable
           mkdir -p app/src/main/res/layout
           mkdir -p app/src/main/res/values
-          mkdir -p app/src/main/res/mipmap-anydpi-v26
-          mkdir -p app/src/main/res/drawable
-          cat > settings.gradle.kts <<'EOF'
-          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
-          dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
-          rootProject.name = "iClearTest"
+
+          cat << 'EOF' > settings.gradle.kts
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "iClearCamera"
           include(":app")
           EOF
-          cat > build.gradle.kts <<'EOF'
-          plugins { id("com.android.application") version "8.7.3" apply false; id("org.jetbrains.kotlin.android") version "2.0.21" apply false }
-          EOF
-          cat > app/build.gradle.kts <<'EOF'
-          plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
-          android {
-              namespace = "com.example.icleartest"
-              compileSdk = 35
-              defaultConfig { applicationId = "com.example.icleartest"; minSdk = 24; targetSdk = 35; versionCode = 1; versionName = "1.0" }
-              buildTypes { release { isMinifyEnabled = false } }
-              compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-              kotlinOptions { jvmTarget = "17" }
-              buildFeatures { viewBinding = true }
+
+          cat << 'EOF' > build.gradle.kts
+          plugins {
+              id("com.android.application") version "8.7.3" apply false
+              id("org.jetbrains.kotlin.android") version "2.0.21" apply false
           }
+          EOF
+
+          cat << 'EOF' > gradle.properties
+          org.gradle.jvmargs=-Xmx2560m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          kotlin.code.style=official
+          android.nonTransitiveRClass=true
+          EOF
+
+          cat << 'EOF' > app/build.gradle.kts
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+
+          android {
+              namespace = "com.profmark.iclearcamera"
+              compileSdk = 35
+
+              defaultConfig {
+                  applicationId = "com.profmark.iclearcamera"
+                  minSdk = 24
+                  targetSdk = 35
+                  versionCode = 6
+
+                  versionName = "1.5-iclear-natural"
+              }
+
+              buildTypes {
+                  release {
+                      isMinifyEnabled = false
+                  }
+              }
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+
           dependencies {
+              val cameraxVersion = "1.4.1"
               implementation("androidx.core:core-ktx:1.13.1")
               implementation("androidx.appcompat:appcompat:1.7.0")
               implementation("com.google.android.material:material:1.12.0")
-              implementation("androidx.constraintlayout:constraintlayout:2.2.0")
-              implementation("androidx.camera:camera-core:1.4.1")
-              implementation("androidx.camera:camera-camera2:1.4.1")
-              implementation("androidx.camera:camera-lifecycle:1.4.1")
-              implementation("androidx.camera:camera-view:1.4.1")
-              implementation("com.google.mlkit:selfie-segmentation:16.0.0-beta6")
-              implementation("com.google.android.gms:play-services-tasks:18.2.0")
+              implementation("androidx.constraintlayout:constraintlayout:2.1.4")
+              implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+              implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
+              implementation("androidx.camera:camera-core:$cameraxVersion")
+              implementation("androidx.camera:camera-camera2:$cameraxVersion")
+              implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
+              implementation("androidx.camera:camera-view:$cameraxVersion")
           }
           EOF
-          cat > app/src/main/AndroidManifest.xml <<'EOF'
+
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <uses-permission android:name="android.permission.CAMERA" />
-              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+
               <uses-feature android:name="android.hardware.camera.any" android:required="true" />
-              <application android:allowBackup="true" android:label="iClear AI Camera" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:theme="@style/Theme.IClearTest">
-                  <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait">
-                      <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+              <uses-permission android:name="android.permission.CAMERA" />
+
+              <application
+                  android:allowBackup="true"
+                  android:label="iClear Camera"
+                  android:supportsRtl="true"
+                  android:theme="@style/Theme.AppCompat.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:screenOrientation="portrait">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
                   </activity>
               </application>
+
           </manifest>
           EOF
-          cat > app/src/main/res/values/themes.xml <<'EOF'
-          <resources><style name="Theme.IClearTest" parent="Theme.MaterialComponents.DayNight.NoActionBar"><item name="colorPrimary">#6D4CFF</item><item name="colorPrimaryVariant">#5128E6</item><item name="colorOnPrimary">#FFFFFF</item><item name="android:windowBackground">#0B0B12</item></style></resources>
-          EOF
-          cat > app/src/main/res/values/strings.xml <<'EOF'
-          <resources><string name="app_name">iClear AI Camera</string></resources>
-          EOF
-          cat > app/src/main/res/layout/activity_main.xml <<'EOF'
+
+          cat << 'EOF' > app/src/main/res/values/colors.xml
           <?xml version="1.0" encoding="utf-8"?>
-          <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#0B0B12">
-              <androidx.camera.view.PreviewView android:id="@+id/previewView" android:layout_width="0dp" android:layout_height="0dp" app:layout_constraintBottom_toTopOf="@+id/bottomControls" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintStart_toStartOf="parent" app:layout_constraintTop_toTopOf="parent" />
-              <View android:id="@+id/liveStyleOverlay" android:layout_width="0dp" android:layout_height="0dp" android:background="#FFC978" android:alpha="0.08" app:layout_constraintBottom_toTopOf="@+id/bottomControls" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintStart_toStartOf="parent" app:layout_constraintTop_toTopOf="parent" />
-              <ImageView android:id="@+id/liveAiMaskView" android:layout_width="0dp" android:layout_height="0dp" android:scaleType="fitXY" android:alpha="0.92" app:layout_constraintBottom_toTopOf="@+id/bottomControls" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintStart_toStartOf="parent" app:layout_constraintTop_toTopOf="parent" />
-              <TextView android:id="@+id/aiStatusText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:background="#CC000000" android:padding="8dp" android:text="AI Live: Sky + Green + Skin" android:textColor="#FFFFFF" android:textSize="13sp" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintStart_toStartOf="parent" app:layout_constraintTop_toTopOf="parent" />
-              <TextView android:id="@+id/styleLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_marginTop="12dp" android:text="Warm Clean" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" app:layout_constraintStart_toStartOf="parent" app:layout_constraintTop_toTopOf="parent" />
-              <LinearLayout android:id="@+id/bottomControls" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="#0B0B12" android:gravity="center_horizontal" android:orientation="vertical" android:padding="14dp" app:layout_constraintBottom_toBottomOf="parent">
-                  <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"><LinearLayout android:id="@+id/styleRow" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" /></HorizontalScrollView>
-                  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:gravity="center_vertical" android:orientation="horizontal">
-                      <Button android:id="@+id/flipButton" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Flip" />
-                      <Button android:id="@+id/captureButton" android:layout_width="76dp" android:layout_height="76dp" android:layout_marginStart="16dp" android:layout_marginEnd="16dp" android:background="#6D4CFF" android:text="SNAP" android:textColor="#FFFFFF" android:textSize="16sp" />
-                      <Button android:id="@+id/modeButton" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Portrait" />
-                  </LinearLayout>
-                  <TextView android:id="@+id/statusText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Tap preview to focus" android:textColor="#BDBDBD" android:textSize="12sp" />
+          <resources>
+              <color name="iclear_black">#000000</color>
+              <color name="iclear_panel">#99111111</color>
+              <color name="iclear_gold">#FFD700</color>
+              <color name="iclear_white">#FFFFFF</color>
+          </resources>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/drawable/focus_reticle.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"
+              android:shape="rectangle">
+              <stroke
+                  android:width="2dp"
+                  android:color="#FFD700" />
+              <corners android:radius="8dp" />
+              <solid android:color="#18FFD700" />
+          </shape>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/layout/activity_main.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <androidx.constraintlayout.widget.ConstraintLayout
+              xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:app="http://schemas.android.com/apk/res-auto"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:background="@color/iclear_black">
+
+              <androidx.camera.view.PreviewView
+                  android:id="@+id/viewFinder"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  app:scaleType="fillCenter" />
+
+              <View
+                  android:id="@+id/liveStyleOverlay"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:background="#00000000"
+                  android:clickable="false" />
+
+              <ImageView
+                  android:id="@+id/liveAiMaskView"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:scaleType="fitXY"
+                  android:alpha="0.34"
+                  android:visibility="gone"
+                  android:clickable="false" />
+
+              <View
+                  android:id="@+id/focusReticle"
+                  android:layout_width="76dp"
+                  android:layout_height="76dp"
+                  android:background="@drawable/focus_reticle"
+                  android:visibility="gone"
+                  android:clickable="false" />
+
+              <LinearLayout
+                  android:id="@+id/gridOverlay"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:orientation="vertical"
+                  android:visibility="gone"
+                  android:clickable="false">
+
+                  <View
+                      android:layout_width="match_parent"
+                      android:layout_height="0dp"
+                      android:layout_weight="1"
+                      android:background="#00000000" />
+                  <View
+                      android:layout_width="match_parent"
+                      android:layout_height="1dp"
+                      android:background="#55FFFFFF" />
+                  <View
+                      android:layout_width="match_parent"
+                      android:layout_height="0dp"
+                      android:layout_weight="1"
+                      android:background="#00000000" />
+                  <View
+                      android:layout_width="match_parent"
+                      android:layout_height="1dp"
+                      android:background="#55FFFFFF" />
+                  <View
+                      android:layout_width="match_parent"
+                      android:layout_height="0dp"
+                      android:layout_weight="1"
+                      android:background="#00000000" />
               </LinearLayout>
+
+              <LinearLayout
+                  android:id="@+id/topBar"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:layout_marginTop="20dp"
+                  android:paddingHorizontal="12dp"
+                  android:gravity="center"
+                  android:orientation="horizontal"
+                  app:layout_constraintTop_toTopOf="parent">
+
+                  <Button
+                      android:id="@+id/flashToggleBtn"
+                      android:layout_width="0dp"
+                      android:layout_height="38dp"
+                      android:layout_weight="1"
+                      android:layout_marginHorizontal="3dp"
+                      android:backgroundTint="@color/iclear_panel"
+                      android:text="Flash Off"
+                      android:textColor="@color/iclear_white"
+                      android:textSize="11sp" />
+
+                  <Button
+                      android:id="@+id/timerToggleBtn"
+                      android:layout_width="0dp"
+                      android:layout_height="38dp"
+                      android:layout_weight="1"
+                      android:layout_marginHorizontal="3dp"
+                      android:backgroundTint="@color/iclear_panel"
+                      android:text="Timer 0s"
+                      android:textColor="@color/iclear_white"
+                      android:textSize="11sp" />
+
+                  <Button
+                      android:id="@+id/gridToggleBtn"
+                      android:layout_width="0dp"
+                      android:layout_height="38dp"
+                      android:layout_weight="1"
+                      android:layout_marginHorizontal="3dp"
+                      android:backgroundTint="@color/iclear_panel"
+                      android:text="Grid Off"
+                      android:textColor="@color/iclear_white"
+                      android:textSize="11sp" />
+
+                  <Button
+                      android:id="@+id/styleCycleBtn"
+                      android:layout_width="0dp"
+                      android:layout_height="38dp"
+                      android:layout_weight="1.25"
+                      android:layout_marginHorizontal="3dp"
+                      android:backgroundTint="@color/iclear_panel"
+                      android:text="iClear Natural"
+                      android:textColor="@color/iclear_gold"
+                      android:textSize="11sp" />
+              </LinearLayout>
+
+              <TextView
+                  android:id="@+id/statusBadge"
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:layout_marginTop="8dp"
+                  android:background="@color/iclear_panel"
+                  android:paddingHorizontal="14dp"
+                  android:paddingVertical="5dp"
+                  android:text="iClear • iClear Natural • 1.0x • EV 0"
+                  android:textColor="@color/iclear_gold"
+                  android:textSize="12sp"
+                  android:textStyle="bold"
+                  app:layout_constraintEnd_toEndOf="parent"
+                  app:layout_constraintStart_toStartOf="parent"
+                  app:layout_constraintTop_toBottomOf="@id/topBar" />
+
+              <TextView
+                  android:id="@+id/countdownText"
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:text=""
+                  android:textColor="@color/iclear_gold"
+                  android:textSize="64sp"
+                  android:textStyle="bold"
+                  android:visibility="gone"
+                  app:layout_constraintBottom_toBottomOf="parent"
+                  app:layout_constraintEnd_toEndOf="parent"
+                  app:layout_constraintStart_toStartOf="parent"
+                  app:layout_constraintTop_toTopOf="parent" />
+
+              <LinearLayout
+                  android:id="@+id/zoomRow"
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:layout_marginBottom="10dp"
+                  android:gravity="center"
+                  android:orientation="horizontal"
+                  app:layout_constraintBottom_toTopOf="@id/exposureBar"
+                  app:layout_constraintEnd_toEndOf="parent"
+                  app:layout_constraintStart_toStartOf="parent">
+
+                  <Button
+                      android:id="@+id/zoom05Btn"
+                      android:layout_width="54dp"
+                      android:layout_height="34dp"
+                      android:layout_marginHorizontal="3dp"
+                      android:backgroundTint="@color/iclear_panel"
+                      android:text="0.5x"
+                      android:textColor="@color/iclear_white"
+                      android:textSize="11sp" />
+
+                  <Button
+                      android:id="@+id/zoom1Btn"
+                      android:layout_width="54dp"
+                      android:layout_height="34dp"
+                      android:layout_marginHorizontal="3dp"
+                      android:backgroundTint="@color/iclear_gold"
+                      android:text="1x"
+                      android:textColor="@color/iclear_black"
+                      android:textSize="11sp" />
+
+                  <Button
+                      android:id="@+id/zoom2Btn"
+                      android:layout_width="54dp"
+                      android:layout_height="34dp"
+                      android:layout_marginHorizontal="3dp"
+                      android:backgroundTint="@color/iclear_panel"
+                      android:text="2x"
+                      android:textColor="@color/iclear_white"
+                      android:textSize="11sp" />
+
+                  <Button
+                      android:id="@+id/zoom3Btn"
+                      android:layout_width="54dp"
+                      android:layout_height="34dp"
+                      android:layout_marginHorizontal="3dp"
+                      android:backgroundTint="@color/iclear_panel"
+                      android:text="3x"
+                      android:textColor="@color/iclear_white"
+                      android:textSize="11sp" />
+              </LinearLayout>
+
+              <LinearLayout
+                  android:id="@+id/exposureBar"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:layout_marginHorizontal="24dp"
+                  android:layout_marginBottom="12dp"
+                  android:background="@color/iclear_panel"
+                  android:gravity="center_vertical"
+                  android:orientation="horizontal"
+                  android:paddingHorizontal="12dp"
+                  android:paddingVertical="6dp"
+                  app:layout_constraintBottom_toTopOf="@id/modeRow">
+
+                  <TextView
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="EV"
+                      android:textColor="@color/iclear_gold"
+                      android:textSize="12sp"
+                      android:textStyle="bold" />
+
+                  <SeekBar
+                      android:id="@+id/exposureSlider"
+                      android:layout_width="0dp"
+                      android:layout_height="wrap_content"
+                      android:layout_marginStart="8dp"
+                      android:layout_weight="1" />
+              </LinearLayout>
+
+              <LinearLayout
+                  android:id="@+id/modeRow"
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:layout_marginBottom="12dp"
+                  android:gravity="center"
+                  android:orientation="horizontal"
+                  app:layout_constraintBottom_toTopOf="@id/shutterRow"
+                  app:layout_constraintEnd_toEndOf="parent"
+                  app:layout_constraintStart_toStartOf="parent">
+
+                  <Button
+                      android:id="@+id/modePhotoBtn"
+                      android:layout_width="90dp"
+                      android:layout_height="36dp"
+                      android:layout_marginHorizontal="4dp"
+                      android:backgroundTint="@color/iclear_gold"
+                      android:text="PHOTO"
+                      android:textColor="@color/iclear_black"
+                      android:textSize="11sp" />
+
+                  <Button
+                      android:id="@+id/modePortraitBtn"
+                      android:layout_width="96dp"
+                      android:layout_height="36dp"
+                      android:layout_marginHorizontal="4dp"
+                      android:backgroundTint="@color/iclear_panel"
+                      android:text="PORTRAIT"
+                      android:textColor="@color/iclear_white"
+                      android:textSize="11sp" />
+
+                  <Button
+                      android:id="@+id/modeNightBtn"
+                      android:layout_width="86dp"
+                      android:layout_height="36dp"
+                      android:layout_marginHorizontal="4dp"
+                      android:backgroundTint="@color/iclear_panel"
+                      android:text="NIGHT"
+                      android:textColor="@color/iclear_white"
+                      android:textSize="11sp" />
+              </LinearLayout>
+
+              <LinearLayout
+                  android:id="@+id/shutterRow"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:layout_marginBottom="28dp"
+                  android:gravity="center"
+                  android:orientation="horizontal"
+                  app:layout_constraintBottom_toBottomOf="parent">
+
+                  <View
+                      android:layout_width="76dp"
+                      android:layout_height="44dp" />
+
+                  <Button
+                      android:id="@+id/captureButton"
+                      android:layout_width="80dp"
+                      android:layout_height="80dp"
+                      android:layout_marginHorizontal="28dp"
+                      android:backgroundTint="@color/iclear_white"
+                      android:text="SNAP"
+                      android:textColor="@color/iclear_black"
+                      android:textSize="12sp"
+                      android:textStyle="bold" />
+
+                  <Button
+                      android:id="@+id/flipButton"
+                      android:layout_width="76dp"
+                      android:layout_height="44dp"
+                      android:backgroundTint="@color/iclear_panel"
+                      android:text="Flip"
+                      android:textColor="@color/iclear_white"
+                      android:textSize="12sp" />
+              </LinearLayout>
+
           </androidx.constraintlayout.widget.ConstraintLayout>
           EOF
-          cat > app/src/main/res/drawable/ic_launcher_background.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?><shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"><solid android:color="#6D4CFF" /></shape>
-          EOF
-          cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?><adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@drawable/ic_launcher_background" /><foreground android:drawable="@drawable/ic_launcher_foreground" /></adaptive-icon>
-          EOF
-          cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?><adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@drawable/ic_launcher_background" /><foreground android:drawable="@drawable/ic_launcher_foreground" /></adaptive-icon>
-          EOF
-          cat > app/src/main/res/drawable/ic_launcher_foreground.xml <<'EOF'
-          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#FFFFFF" android:pathData="M30,30 h48 a8,8 0,0 1,8 8 v32 a8,8 0,0 1,-8 8 h-48 a8,8 0,0 1,-8 -8 v-32 a8,8 0,0 1,8 -8 z M54,38 a16,16 0,1 1,0 32 a16,16 0,1 1,0 -32 z M54,46 a8,8 0,1 1,0 16 a8,8 0,1 1,0 -16 z" /></vector>
-          EOF
-      - name: Write MainActivity.kt
-        run: |
-          cat > app/src/main/java/com/example/icleartest/MainActivity.kt <<'KOTLIN_EOF'
-          package com.example.icleartest
+
+          cat << 'EOF' > app/src/main/java/com/profmark/iclearcamera/MainActivity.kt
+          package com.profmark.iclearcamera
+
           import android.Manifest
           import android.content.ContentValues
           import android.content.pm.PackageManager
@@ -122,157 +486,875 @@ jobs:
           import android.graphics.ColorMatrixColorFilter
           import android.graphics.Matrix
           import android.graphics.Paint
-          import android.graphics.PorterDuff
-          import android.graphics.PorterDuffXfermode
-          import android.net.Uri
           import android.os.Build
           import android.os.Bundle
+          import android.os.CountDownTimer
           import android.provider.MediaStore
-          import android.util.Log
-          import android.util.Size
           import android.view.MotionEvent
+          import android.view.ScaleGestureDetector
+          import android.view.View
           import android.widget.Button
           import android.widget.ImageView
-          import android.widget.LinearLayout
+          import android.widget.SeekBar
           import android.widget.TextView
           import android.widget.Toast
+          import androidx.activity.result.contract.ActivityResultContracts
+          import androidx.annotation.OptIn
           import androidx.appcompat.app.AppCompatActivity
-          import androidx.camera.core.AspectRatio
           import androidx.camera.core.Camera
           import androidx.camera.core.CameraSelector
+          import androidx.camera.core.ExperimentalGetImage
           import androidx.camera.core.FocusMeteringAction
           import androidx.camera.core.ImageAnalysis
           import androidx.camera.core.ImageCapture
           import androidx.camera.core.ImageCaptureException
           import androidx.camera.core.ImageProxy
           import androidx.camera.core.Preview
-          import androidx.camera.core.ResolutionSelector
-          import androidx.camera.core.ResolutionStrategy
+          import androidx.camera.core.resolutionselector.ResolutionSelector
+          import androidx.camera.core.resolutionstrategy.ResolutionStrategy
           import androidx.camera.lifecycle.ProcessCameraProvider
           import androidx.camera.view.PreviewView
-          import androidx.core.app.ActivityCompat
           import androidx.core.content.ContextCompat
           import com.google.android.gms.tasks.Tasks
           import com.google.mlkit.vision.common.InputImage
           import com.google.mlkit.vision.segmentation.Segmentation
-          import com.google.mlkit.vision.segmentation.SegmentationMask
+          import com.google.mlkit.vision.segmentation.Segmenter
           import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
-          import java.nio.ByteBuffer
+          import kotlinx.coroutines.CoroutineScope
+          import kotlinx.coroutines.Dispatchers
+          import kotlinx.coroutines.SupervisorJob
+          import kotlinx.coroutines.cancel
+          import kotlinx.coroutines.launch
+          import kotlinx.coroutines.withContext
+          import java.io.ByteArrayOutputStream
+          import java.nio.FloatBuffer
+          import java.text.SimpleDateFormat
+          import java.util.Locale
           import java.util.concurrent.ExecutorService
           import java.util.concurrent.Executors
-          import kotlin.math.max
-          import kotlin.math.min
+          import java.util.concurrent.atomic.AtomicBoolean
+          import java.util.concurrent.atomic.AtomicInteger
+
           class MainActivity : AppCompatActivity() {
-              private lateinit var previewView: PreviewView
-              private lateinit var captureButton: Button
-              private lateinit var flipButton: Button
-              private lateinit var modeButton: Button
-              private lateinit var statusText: TextView
-              private lateinit var aiStatusText: TextView
-              private lateinit var styleLabel: TextView
-              private lateinit var styleRow: LinearLayout
+
+              private enum class PhotoMode { PHOTO, PORTRAIT, NIGHT }
+              private enum class ClarityStyle(val label: String, val overlayColor: Int) {
+                  ICCLEAR_NATURAL("iClear Natural", Color.argb(10, 255, 244, 222)),
+                  PRO_LIGHT("Pro Light", Color.argb(14, 236, 246, 255)),
+                  VIVID_SCENE("Vivid Scene", Color.argb(16, 255, 228, 194)),
+                  CINEMA_WARM("Cinema Warm", Color.argb(20, 255, 204, 138))
+              }
+
+              private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+              private val analysisExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+              private val isAnalyzingFrame = AtomicBoolean(false)
+
+              private lateinit var streamSegmenter: Segmenter
+              private lateinit var captureSegmenter: Segmenter
+
+              private lateinit var viewFinder: PreviewView
+              private lateinit var liveStyleOverlay: View
               private lateinit var liveAiMaskView: ImageView
-              private lateinit var liveStyleOverlay: android.view.View
+              private lateinit var focusReticle: View
+              private lateinit var statusBadge: TextView
+              private lateinit var exposureSlider: SeekBar
+              private lateinit var gridOverlay: View
+              private lateinit var countdownText: TextView
+              private lateinit var captureButton: Button
+
               private var imageCapture: ImageCapture? = null
+              private var imageAnalysis: ImageAnalysis? = null
               private var camera: Camera? = null
-              private var cameraProvider: ProcessCameraProvider? = null
-              private var lensFacing = CameraSelector.LENS_FACING_FRONT
-              private var isPortraitMode = true
+              private var lensFacing = CameraSelector.LENS_FACING_BACK
+              private var flashMode = ImageCapture.FLASH_MODE_OFF
+              private var currentMode = PhotoMode.PHOTO
+              private var styleIndex = 0
+              private val styles = ClarityStyle.values()
+              private var currentZoomRatio = 1.0f
+              private var currentEvIndex = 0
+              private var timerSeconds = 0
               private var isCapturing = false
-              private var selectedStyle: ClarityStyle = ClarityStyle.WARM_CLEAN
-              private var liveFrameCounter = 0
-              private lateinit var cameraExecutor: ExecutorService
-              private val selfieSegmenter = Segmentation.getClient(SelfieSegmenterOptions.Builder().setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE).build())
-              enum class ClarityStyle(val label: String, val overlayColor: Int) {
-                  WARM_CLEAN("Warm Clean", Color.parseColor("#FFC978")),
-                  BRIGHT_POP("Bright Pop", Color.parseColor("#FFD166")),
-                  SOFT_GLOW("Soft Glow", Color.parseColor("#FFB6C1")),
-                  DEEP_CONTRAST("Deep Contrast", Color.parseColor("#FF9F68")),
-                  NATURAL_HD("Natural HD", Color.parseColor("#FFFFFF")),
-                  CINEMATIC("Cinematic", Color.parseColor("#FF8C42"))
+
+              private lateinit var modeButtons: List<Pair<PhotoMode, Button>>
+              private lateinit var zoomButtons: List<Pair<Float, Button>>
+
+              private val permissionLauncher = registerForActivityResult(
+                  ActivityResultContracts.RequestPermission()
+              ) { granted ->
+                  if (granted) startCamera()
+                  else Toast.makeText(this, "Camera permission is required", Toast.LENGTH_LONG).show()
               }
+
               override fun onCreate(savedInstanceState: Bundle?) {
-                  super.onCreate(savedInstanceState); setContentView(R.layout.activity_main)
-                  previewView=findViewById(R.id.previewView); captureButton=findViewById(R.id.captureButton); flipButton=findViewById(R.id.flipButton); modeButton=findViewById(R.id.modeButton); statusText=findViewById(R.id.statusText); aiStatusText=findViewById(R.id.aiStatusText); styleLabel=findViewById(R.id.styleLabel); styleRow=findViewById(R.id.styleRow); liveAiMaskView=findViewById(R.id.liveAiMaskView); liveStyleOverlay=findViewById(R.id.liveStyleOverlay)
-                  cameraExecutor=Executors.newSingleThreadExecutor(); buildStyleButtons(); applyStyle(selectedStyle)
-                  captureButton.setOnClickListener{ takePhoto() }
-                  flipButton.setOnClickListener{ lensFacing=if(lensFacing==CameraSelector.LENS_FACING_FRONT) CameraSelector.LENS_FACING_BACK else CameraSelector.LENS_FACING_FRONT; startCamera() }
-                  modeButton.setOnClickListener{ isPortraitMode=!isPortraitMode; modeButton.text=if(isPortraitMode) "Portrait" else "Photo"; statusText.text=if(isPortraitMode) "Portrait mode" else "Photo mode" }
-                  previewView.setOnTouchListener{_,event-> if(event.action==MotionEvent.ACTION_DOWN){ val point=previewView.meteringPointFactory.createPoint(event.x,event.y); val action=FocusMeteringAction.Builder(point,FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE or FocusMeteringAction.FLAG_AWB).setAutoCancelDuration(2,java.util.concurrent.TimeUnit.SECONDS).build(); camera?.cameraControl?.startFocusAndMetering(action); statusText.text="Focused" }; true }
-                  if(allPermissionsGranted()) startCamera() else ActivityCompat.requestPermissions(this,REQUIRED_PERMISSIONS,REQUEST_CODE_PERMISSIONS)
+                  super.onCreate(savedInstanceState)
+                  setContentView(R.layout.activity_main)
+
+                  streamSegmenter = Segmentation.getClient(
+                      SelfieSegmenterOptions.Builder()
+                          .setDetectorMode(SelfieSegmenterOptions.STREAM_MODE)
+                          .build()
+                  )
+                  captureSegmenter = Segmentation.getClient(
+                      SelfieSegmenterOptions.Builder()
+                          .setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE)
+                          .build()
+                  )
+
+                  viewFinder = findViewById(R.id.viewFinder)
+                  liveStyleOverlay = findViewById(R.id.liveStyleOverlay)
+                  liveAiMaskView = findViewById(R.id.liveAiMaskView)
+                  focusReticle = findViewById(R.id.focusReticle)
+                  statusBadge = findViewById(R.id.statusBadge)
+                  exposureSlider = findViewById(R.id.exposureSlider)
+                  gridOverlay = findViewById(R.id.gridOverlay)
+                  countdownText = findViewById(R.id.countdownText)
+                  captureButton = findViewById(R.id.captureButton)
+
+                  modeButtons = listOf(
+                      PhotoMode.PHOTO to findViewById(R.id.modePhotoBtn),
+                      PhotoMode.PORTRAIT to findViewById(R.id.modePortraitBtn),
+                      PhotoMode.NIGHT to findViewById(R.id.modeNightBtn)
+                  )
+
+                  zoomButtons = listOf(
+                      0.5f to findViewById(R.id.zoom05Btn),
+                      1.0f to findViewById(R.id.zoom1Btn),
+                      2.0f to findViewById(R.id.zoom2Btn),
+                      3.0f to findViewById(R.id.zoom3Btn)
+                  )
+
+                  setupControls()
+                  applyLiveStyleVisuals()
+
+                  if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                      == PackageManager.PERMISSION_GRANTED
+                  ) {
+                      startCamera()
+                  } else {
+                      permissionLauncher.launch(Manifest.permission.CAMERA)
+                  }
               }
-              private fun buildStyleButtons(){ styleRow.removeAllViews(); ClarityStyle.values().forEach{ style-> val b=Button(this).apply{ text=style.label; textSize=12f; setTextColor(Color.WHITE); setBackgroundColor(if(style==selectedStyle) Color.parseColor("#6D4CFF") else Color.parseColor("#2A2A35")); val lp=LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,LinearLayout.LayoutParams.WRAP_CONTENT); lp.setMargins(6,6,6,6); layoutParams=lp; setOnClickListener{ selectedStyle=style; applyStyle(style); buildStyleButtons() } }; styleRow.addView(b) } }
-              private fun applyStyle(style: ClarityStyle){ styleLabel.text=style.label; aiStatusText.text="AI Live: ${style.label}"; liveStyleOverlay.setBackgroundColor(style.overlayColor); liveStyleOverlay.alpha=when(style){ ClarityStyle.NATURAL_HD->0.02f; ClarityStyle.SOFT_GLOW->0.12f; else->0.08f } }
-              private fun buildHighResSelector(): ResolutionSelector = ResolutionSelector.Builder().setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY).build()
-              private fun startCamera(){ val f=ProcessCameraProvider.getInstance(this); f.addListener({ cameraProvider=f.get(); bindCameraUseCases() },ContextCompat.getMainExecutor(this)) }
-              private fun bindCameraUseCases(){
-                  val provider=cameraProvider?:return
-                  val preview=Preview.Builder().setResolutionSelector(buildHighResSelector()).setTargetAspectRatio(AspectRatio.RATIO_4_3).build().also{ it.setSurfaceProvider(previewView.surfaceProvider) }
-                  val captureMode=if(isPortraitMode) ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY else ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
-                  imageCapture=ImageCapture.Builder().setResolutionSelector(buildHighResSelector()).setTargetAspectRatio(AspectRatio.RATIO_4_3).setCaptureMode(captureMode).setJpegQuality(100).build()
-                  val analysis=ImageAnalysis.Builder().setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888).setResolutionSelector(ResolutionSelector.Builder().setResolutionStrategy(ResolutionStrategy(Size(480,360),ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build()).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
-                  analysis.setAnalyzer(cameraExecutor){ imageProxy-> try{ analyzeLiveFrame(imageProxy) }catch(e:Exception){ Log.e(TAG,"analysis",e)} finally{ imageProxy.close() } }
-                  val selector=CameraSelector.Builder().requireLensFacing(lensFacing).build()
-                  try{ provider.unbindAll(); camera=provider.bindToLifecycle(this,selector,preview,imageCapture,analysis); statusText.text=if(lensFacing==CameraSelector.LENS_FACING_FRONT) "Front camera ready - Live AI ON" else "Back camera ready - Live AI ON" }catch(exc:Exception){ Log.e(TAG,"bind fail",exc); statusText.text="Camera start failed" }
+
+              override fun onDestroy() {
+                  super.onDestroy()
+                  analysisExecutor.shutdown()
+                  streamSegmenter.close()
+                  captureSegmenter.close()
+                  uiScope.cancel()
               }
-              private fun analyzeLiveFrame(imageProxy: ImageProxy){
-                  liveFrameCounter++; if(liveFrameCounter%2!=0) return
-                  val bmp=imageProxyToBitmapRGBA(imageProxy) ?: return
-                  val small=Bitmap.createScaledBitmap(bmp,320,240,true)
-                  var processed=applyStyleGrade(small,selectedStyle)
-                  processed=enhanceWholeScene(processed)
-                  // light skin smoothing for live - only if selfie, use segmentation quickly
-                  try{
-                      val input=InputImage.fromBitmap(processed,0)
-                      val mask=Tasks.await(selfieSegmenter.process(input))
-                      val personMask=buildPersonMask(mask,processed.width,processed.height)
-                      val smoothed=applyGentleSkinSmoothing(processed,0.18f)
-                      processed=blendWithMask(processed,smoothed,personMask)
-                  }catch(e:Exception){ }
-                  val rotation=imageProxy.imageInfo.rotationDegrees
-                  val finalBmp=if(rotation!=0){ val m=Matrix(); m.postRotate(rotation.toFloat()); Bitmap.createBitmap(processed,0,0,processed.width,processed.height,m,true) } else processed
-                  runOnUiThread{ liveAiMaskView.setImageBitmap(finalBmp); liveAiMaskView.alpha=0.92f; aiStatusText.text="AI Live: ${selectedStyle.label} + Sky/Green" }
+
+              private fun activeStyle(): ClarityStyle = styles[styleIndex]
+
+              private fun setupControls() {
+                  val flashBtn = findViewById<Button>(R.id.flashToggleBtn)
+                  flashBtn.setOnClickListener {
+                      flashMode = when (flashMode) {
+                          ImageCapture.FLASH_MODE_OFF -> {
+                              flashBtn.text = "Flash Auto"
+                              ImageCapture.FLASH_MODE_AUTO
+                          }
+                          ImageCapture.FLASH_MODE_AUTO -> {
+                              flashBtn.text = "Flash On"
+                              ImageCapture.FLASH_MODE_ON
+                          }
+                          else -> {
+                              flashBtn.text = "Flash Off"
+                              ImageCapture.FLASH_MODE_OFF
+                          }
+                      }
+                      imageCapture?.flashMode = flashMode
+                  }
+
+                  val timerBtn = findViewById<Button>(R.id.timerToggleBtn)
+                  timerBtn.setOnClickListener {
+                      timerSeconds = when (timerSeconds) {
+                          0 -> 3
+                          3 -> 10
+                          else -> 0
+                      }
+                      timerBtn.text = "Timer ${timerSeconds}s"
+                  }
+
+                  val gridBtn = findViewById<Button>(R.id.gridToggleBtn)
+                  gridBtn.setOnClickListener {
+                      val show = gridOverlay.visibility != View.VISIBLE
+                      gridOverlay.visibility = if (show) View.VISIBLE else View.GONE
+                      gridBtn.text = if (show) "Grid On" else "Grid Off"
+                  }
+
+                  val styleBtn = findViewById<Button>(R.id.styleCycleBtn)
+                  styleBtn.text = activeStyle().label
+                  styleBtn.setOnClickListener {
+                      styleIndex = (styleIndex + 1) % styles.size
+                      styleBtn.text = activeStyle().label
+                      applyLiveStyleVisuals()
+                      updateStatusBadge()
+                  }
+
+                  modeButtons.forEach { (mode, btn) ->
+                      btn.setOnClickListener {
+                          currentMode = mode
+                          highlightModeButton(mode)
+                          startCamera()
+                      }
+                  }
+                  highlightModeButton(currentMode)
+
+                  zoomButtons.forEach { (targetZoom, btn) ->
+                      btn.setOnClickListener {
+                          applyZoomRatio(targetZoom)
+                      }
+                  }
+
+                  findViewById<Button>(R.id.flipButton).setOnClickListener {
+                      lensFacing = if (lensFacing == CameraSelector.LENS_FACING_BACK)
+                          CameraSelector.LENS_FACING_FRONT else CameraSelector.LENS_FACING_BACK
+                      startCamera()
+                  }
+
+                  captureButton.setOnClickListener {
+                      if (isCapturing) return@setOnClickListener
+                      if (timerSeconds > 0) {
+                          runCountdownAndCapture(timerSeconds)
+                      } else {
+                          captureFastPhoto()
+                      }
+                  }
+
+                  val scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                      override fun onScale(detector: ScaleGestureDetector): Boolean {
+                          val zoomNow = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: currentZoomRatio
+                          applyZoomRatio(zoomNow * detector.scaleFactor)
+                          return true
+                      }
+                  })
+
+                  viewFinder.setOnTouchListener { _, event ->
+                      scaleDetector.onTouchEvent(event)
+                      if (!scaleDetector.isInProgress && event.action == MotionEvent.ACTION_UP) {
+                          showFocusReticleAt(event.x, event.y)
+                          val factory = viewFinder.meteringPointFactory
+                          val point = factory.createPoint(event.x, event.y)
+                          val action = FocusMeteringAction.Builder(point).build()
+                          camera?.cameraControl?.startFocusAndMetering(action)
+                      }
+                      true
+                  }
               }
-              private fun imageProxyToBitmapRGBA(image: ImageProxy): Bitmap?{
-                  return try{
-                      val buffer=image.planes[0].buffer; val bytes=ByteArray(buffer.remaining()); buffer.get(bytes)
-                      val bmp=Bitmap.createBitmap(image.width,image.height,Bitmap.Config.ARGB_8888); bmp.copyPixelsFromBuffer(ByteBuffer.wrap(bytes)); bmp
-                  }catch(e:Exception){ null }
+
+              private fun showFocusReticleAt(x: Float, y: Float) {
+                  val half = focusReticle.width / 2f
+                  focusReticle.translationX = (x - half).coerceAtLeast(0f)
+                  focusReticle.translationY = (y - half).coerceAtLeast(0f)
+                  focusReticle.alpha = 1f
+                  focusReticle.scaleX = 1.25f
+                  focusReticle.scaleY = 1.25f
+                  focusReticle.visibility = View.VISIBLE
+                  focusReticle.animate()
+                      .scaleX(1.0f)
+                      .scaleY(1.0f)
+                      .setDuration(160)
+                      .withEndAction {
+                          focusReticle.animate()
+                              .alpha(0f)
+                              .setStartDelay(550)
+                              .setDuration(220)
+                              .withEndAction { focusReticle.visibility = View.GONE }
+                              .start()
+                      }
+                      .start()
               }
-              private fun takePhoto(){
-                  if(isCapturing) return; val ic=imageCapture?:run{ Toast.makeText(this,"Camera not ready",Toast.LENGTH_SHORT).show(); return }; isCapturing=true; statusText.text="Capturing..."
-                  val frames=mutableListOf<Bitmap>(); val targetCount=if(isPortraitMode) 1 else 2; var captured=0
-                  fun doCapture(){ ic.takePicture(ContextCompat.getMainExecutor(this),object:ImageCapture.OnImageCapturedCallback(){
-                      override fun onCaptureSuccess(image: ImageProxy){ try{ val bmp=imageProxyToBitmap(image); if(bmp!=null) frames.add(bmp) }catch(e:Exception){} finally{ image.close() }; captured++; if(captured<targetCount) doCapture() else { Thread{ val finalBmp=processFinalBitmap(frames); runOnUiThread{ isCapturing=false; if(finalBmp!=null){ saveBitmapToGallery(finalBmp); statusText.text="Saved to Gallery"; Toast.makeText(this@MainActivity,"Photo saved",Toast.LENGTH_SHORT).show() } else statusText.text="Save failed" } }.start() } }
-                      override fun onError(exception: ImageCaptureException){ isCapturing=false; statusText.text="Capture failed"; Log.e(TAG,"capture",exception) }
-                  }) }
-                  doCapture()
+
+              private fun applyLiveStyleVisuals() {
+                  liveStyleOverlay.setBackgroundColor(activeStyle().overlayColor)
               }
-              private fun imageProxyToBitmap(image: ImageProxy): Bitmap?{ return try{ val buffer=image.planes[0].buffer; val bytes=ByteArray(buffer.remaining()); buffer.get(bytes); var bmp=BitmapFactory.decodeByteArray(bytes,0,bytes.size)?:return null; val rotation=image.imageInfo.rotationDegrees; if(rotation!=0){ val m=Matrix(); m.postRotate(rotation.toFloat()); bmp=Bitmap.createBitmap(bmp,0,0,bmp.width,bmp.height,m,true) }; bmp }catch(e:Exception){ null } }
-              private fun processFinalBitmap(frames: List<Bitmap>): Bitmap?{ if(frames.isEmpty()) return null; var base=if(frames.size==1) frames[0] else mergeFramesFast(frames); base=applyStyleGrade(base,selectedStyle); base=enhanceWholeScene(base); base=applyAiPolish(base); return base }
-              private fun mergeFramesFast(frames: List<Bitmap>): Bitmap{ val w=frames[0].width; val h=frames[0].height; val out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888); val p1=IntArray(w*h); val p2=IntArray(w*h); frames[0].getPixels(p1,0,w,0,0,w,h); frames[1].getPixels(p2,0,w,0,0,w,h); val outPixels=IntArray(w*h); for(i in p1.indices){ val r=(Color.red(p1[i])+Color.red(p2[i]))/2; val g=(Color.green(p1[i])+Color.green(p2[i]))/2; val b=(Color.blue(p1[i])+Color.blue(p2[i]))/2; outPixels[i]=Color.rgb(r,g,b) }; out.setPixels(outPixels,0,w,0,0,w,h); return out }
-              private fun applyStyleGrade(src: Bitmap, style: ClarityStyle): Bitmap{ val cm=when(style){ ClarityStyle.WARM_CLEAN->ColorMatrix(floatArrayOf(1.08f,0f,0f,0f,6f,0f,1.02f,0f,0f,2f,0f,0f,0.96f,0f,-4f,0f,0f,0f,1f,0f)); ClarityStyle.BRIGHT_POP->ColorMatrix(floatArrayOf(1.12f,0f,0f,0f,8f,0f,1.10f,0f,0f,6f,0f,0f,1.08f,0f,4f,0f,0f,0f,1f,0f)); ClarityStyle.SOFT_GLOW->ColorMatrix(floatArrayOf(1.04f,0f,0f,0f,10f,0f,1.03f,0f,0f,6f,0f,0f,1.02f,0f,2f,0f,0f,0f,1f,0f)); ClarityStyle.DEEP_CONTRAST->ColorMatrix(floatArrayOf(1.18f,-0.06f,0f,0f,-8f,-0.04f,1.15f,-0.02f,0f,-6f,0f,-0.02f,1.08f,0f,-4f,0f,0f,0f,1f,0f)); ClarityStyle.NATURAL_HD->ColorMatrix(floatArrayOf(1.02f,0f,0f,0f,2f,0f,1.02f,0f,0f,1f,0f,0f,1.01f,0f,0f,0f,0f,0f,1f,0f)); ClarityStyle.CINEMATIC->ColorMatrix(floatArrayOf(1.10f,0f,-0.04f,0f,4f,0f,1.02f,0f,0f,0f,-0.06f,0f,0.92f,0f,-2f,0f,0f,0f,1f,0f)) }; val out=Bitmap.createBitmap(src.width,src.height,Bitmap.Config.ARGB_8888); val canvas=Canvas(out); val paint=Paint(); paint.colorFilter=ColorMatrixColorFilter(cm); canvas.drawBitmap(src,0f,0f,paint); return out }
-              private fun enhanceWholeScene(src: Bitmap): Bitmap{ val w=src.width; val h=src.height; val pixels=IntArray(w*h); src.getPixels(pixels,0,w,0,0,w,h); for(i in pixels.indices){ var r=Color.red(pixels[i]); var g=Color.green(pixels[i]); var b=Color.blue(pixels[i]); val mx=max(r,max(g,b)); val mn=min(r,min(g,b)); val sat=if(mx==0) 0f else (mx-mn).toFloat()/mx.toFloat(); val isSky=b>r && b>g && b>90 && sat>0.18f; val isVeg=g>r && g>b && g>70 && sat>0.20f; val isBrightWhite=r>205 && g>205 && b>205 && sat<0.22f; if(isSky){ b=min(255,(b*1.18f).toInt()); r=(r*0.92f).toInt(); g=(g*0.97f).toInt() } else if(isVeg){ g=min(255,(g*1.16f).toInt()); r=(r*0.90f).toInt() } else if(isBrightWhite){ r=(r*0.88f).toInt(); g=(g*0.88f).toInt(); b=(b*0.88f).toInt() }; pixels[i]=Color.rgb(r.coerceIn(0,255),g.coerceIn(0,255),b.coerceIn(0,255)) }; val out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888); out.setPixels(pixels,0,w,0,0,w,h); return out }
-              private fun applyAiPolish(src: Bitmap): Bitmap{ var result=src; try{ val smallSrc=Bitmap.createScaledBitmap(src,320,320,true); val input=InputImage.fromBitmap(smallSrc,0); val mask=Tasks.await(selfieSegmenter.process(input)); val personMask=buildPersonMask(mask,src.width,src.height); val smoothed=applyGentleSkinSmoothing(src,if(isPortraitMode) 0.20f else 0.12f); result=blendWithMask(src,smoothed,personMask); if(isPortraitMode){ val blurredBg=applyBackgroundBlur(src); result=blendWithMask(blurredBg,result,personMask) } }catch(e:Exception){ Log.e(TAG,"AI polish failed",e) }; return result }
-              private fun buildPersonMask(mask: SegmentationMask,targetW:Int,targetH:Int): Bitmap{ val mw=mask.width; val mh=mask.height; val small=Bitmap.createBitmap(mw,mh,Bitmap.Config.ARGB_8888); val buf=mask.buffer; buf.rewind(); val px=IntArray(mw*mh); for(i in px.indices){ val v=if(buf.hasRemaining()) buf.float else 0f; val a=(v.coerceIn(0f,1f)*255).toInt(); px[i]=Color.argb(a,255,255,255) }; small.setPixels(px,0,mw,0,0,mw,mh); return Bitmap.createScaledBitmap(small,targetW,targetH,true) }
-              private fun applyGentleSkinSmoothing(src: Bitmap,strength: Float): Bitmap{ val blurred=blurBitmap(src,6); val out=Bitmap.createBitmap(src.width,src.height,Bitmap.Config.ARGB_8888); val canvas=Canvas(out); val paint=Paint(); paint.alpha=(strength*255).toInt().coerceIn(0,255); canvas.drawBitmap(src,0f,0f,null); canvas.drawBitmap(blurred,0f,0f,paint); return out }
-              private fun applyBackgroundBlur(src: Bitmap): Bitmap=blurBitmap(src,14)
-              private fun blurBitmap(src: Bitmap,radius:Int): Bitmap{ val scale=0.25f; val w=max(1,(src.width*scale).toInt()); val h=max(1,(src.height*scale).toInt()); var current=Bitmap.createScaledBitmap(src,w,h,true); repeat(3){ current=boxBlurOnce(current) }; return Bitmap.createScaledBitmap(current,src.width,src.height,true) }
-              private fun boxBlurOnce(src: Bitmap): Bitmap{ val w=src.width; val h=src.height; val pixels=IntArray(w*h); src.getPixels(pixels,0,w,0,0,w,h); val out=IntArray(w*h); for(y in 0 until h){ for(x in 0 until w){ var rSum=0; var gSum=0; var bSum=0; var cnt=0; for(dy in -2..2){ for(dx in -2..2){ val nx=x+dx; val ny=y+dy; if(nx in 0 until w && ny in 0 until h){ val p=pixels[ny*w+nx]; rSum+=Color.red(p); gSum+=Color.green(p); bSum+=Color.blue(p); cnt++ } } }; out[y*w+x]=Color.rgb(rSum/cnt,gSum/cnt,bSum/cnt) } }; val bmp=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888); bmp.setPixels(out,0,w,0,0,w,h); return bmp }
-              private fun blendWithMask(base: Bitmap,overlay: Bitmap,mask: Bitmap): Bitmap{ val out=Bitmap.createBitmap(base.width,base.height,Bitmap.Config.ARGB_8888); val canvas=Canvas(out); canvas.drawBitmap(base,0f,0f,null); val paint=Paint(); val maskCanvasBitmap=Bitmap.createBitmap(base.width,base.height,Bitmap.Config.ARGB_8888); val mc=Canvas(maskCanvasBitmap); mc.drawBitmap(mask,0f,0f,null); paint.xfermode=PorterDuffXfermode(PorterDuff.Mode.DST_IN); val temp=Bitmap.createBitmap(base.width,base.height,Bitmap.Config.ARGB_8888); val tc=Canvas(temp); tc.drawBitmap(overlay,0f,0f,null); tc.drawBitmap(maskCanvasBitmap,0f,0f,paint); canvas.drawBitmap(temp,0f,0f,null); return out }
-              private fun saveBitmapToGallery(bitmap: Bitmap): Uri?{ val filename="iClear_${System.currentTimeMillis()}.jpg"; val values=ContentValues().apply{ put(MediaStore.Images.Media.DISPLAY_NAME,filename); put(MediaStore.Images.Media.MIME_TYPE,"image/jpeg"); if(Build.VERSION.SDK_INT>=29) put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/iClear") }; val uri=contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values)?:return null; contentResolver.openOutputStream(uri)?.use{ out-> bitmap.compress(Bitmap.CompressFormat.JPEG,100,out) }; return uri }
-              private fun allPermissionsGranted()=REQUIRED_PERMISSIONS.all{ ContextCompat.checkSelfPermission(baseContext,it)==PackageManager.PERMISSION_GRANTED }
-              override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){ super.onRequestPermissionsResult(requestCode,permissions,grantResults); if(requestCode==REQUEST_CODE_PERMISSIONS && allPermissionsGranted()) startCamera() else Toast.makeText(this,"Permissions not granted",Toast.LENGTH_SHORT).show() }
-              override fun onDestroy(){ super.onDestroy(); cameraExecutor.shutdown(); selfieSegmenter.close() }
-              companion object{ private const val TAG="iClearCamera"; private const val REQUEST_CODE_PERMISSIONS=10; private val REQUIRED_PERMISSIONS=mutableListOf(Manifest.permission.CAMERA).apply{ if(Build.VERSION.SDK_INT<=28) add(Manifest.permission.WRITE_EXTERNAL_STORAGE) }.toTypedArray() }
+
+              private fun highlightModeButton(active: PhotoMode) {
+                  modeButtons.forEach { (mode, btn) ->
+                      if (mode == active) {
+                          btn.setBackgroundColor(getColor(R.color.iclear_gold))
+                          btn.setTextColor(getColor(R.color.iclear_black))
+                      } else {
+                          btn.setBackgroundColor(getColor(R.color.iclear_panel))
+                          btn.setTextColor(getColor(R.color.iclear_white))
+                      }
+                  }
+              }
+
+              private fun applyZoomRatio(requestedZoom: Float) {
+                  val zoomState = camera?.cameraInfo?.zoomState?.value ?: return
+                  val clamped = requestedZoom.coerceIn(zoomState.minZoomRatio, zoomState.maxZoomRatio)
+                  currentZoomRatio = clamped
+                  camera?.cameraControl?.setZoomRatio(clamped)
+                  updateStatusBadge()
+
+                  zoomButtons.forEach { (preset, btn) ->
+                      val isSelected = kotlin.math.abs(preset - clamped) < 0.15f
+                      if (isSelected) {
+                          btn.setBackgroundColor(getColor(R.color.iclear_gold))
+                          btn.setTextColor(getColor(R.color.iclear_black))
+                      } else {
+                          btn.setBackgroundColor(getColor(R.color.iclear_panel))
+                          btn.setTextColor(getColor(R.color.iclear_white))
+                      }
+                  }
+              }
+
+              private fun updateStatusBadge(extra: String? = null) {
+                  val zoomText = String.format(Locale.US, "%.1fx", currentZoomRatio)
+                  val evText = if (currentEvIndex > 0) "+$currentEvIndex" else "$currentEvIndex"
+                  val base = "iClear • ${activeStyle().label} • $zoomText • EV $evText"
+                  statusBadge.text = if (extra != null) "$base • $extra" else base
+              }
+
+              private fun runCountdownAndCapture(seconds: Int) {
+                  isCapturing = true
+                  countdownText.visibility = View.VISIBLE
+                  object : CountDownTimer(seconds * 1000L, 1000L) {
+                      override fun onTick(millisUntilFinished: Long) {
+                          val remaining = (millisUntilFinished / 1000L) + 1
+                          countdownText.text = remaining.toString()
+                      }
+
+                      override fun onFinish() {
+                          countdownText.visibility = View.GONE
+                          captureFastPhoto()
+                      }
+                  }.start()
+              }
+
+              private fun buildHighResSelector(): ResolutionSelector {
+                  return ResolutionSelector.Builder()
+                      .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+                      .build()
+              }
+
+              private fun startCamera() {
+                  val cameraProviderFuture = ProcessCameraProvider.getInstance(this)
+                  cameraProviderFuture.addListener({
+                      val cameraProvider = cameraProviderFuture.get()
+                      val baseSelector = CameraSelector.Builder().requireLensFacing(lensFacing).build()
+
+                      val preview = Preview.Builder().build().also {
+                          it.setSurfaceProvider(viewFinder.surfaceProvider)
+                      }
+
+                      val captureMode = if (currentMode == PhotoMode.PHOTO && flashMode == ImageCapture.FLASH_MODE_OFF) {
+                          ImageCapture.CAPTURE_MODE_ZERO_SHUTTER_LAG
+                      } else {
+                          ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
+                      }
+
+                      imageCapture = ImageCapture.Builder()
+                          .setCaptureMode(captureMode)
+                          .setResolutionSelector(buildHighResSelector())
+                          .setFlashMode(flashMode)
+                          .build()
+
+                      imageAnalysis = ImageAnalysis.Builder()
+                          .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                          .build()
+                          .also { analysis ->
+                              analysis.setAnalyzer(analysisExecutor) { imageProxy ->
+                                  analyzeLiveFrame(imageProxy)
+                              }
+                          }
+
+                      try {
+                          cameraProvider.unbindAll()
+                          camera = cameraProvider.bindToLifecycle(
+                              this,
+                              baseSelector,
+                              preview,
+                              imageAnalysis,
+                              imageCapture
+                          )
+                          currentZoomRatio = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1.0f
+
+                          updateStatusBadge("Live")
+                          setupExposureControl()
+                      } catch (e: Exception) {
+                          Toast.makeText(this, "Camera init failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                      }
+                  }, ContextCompat.getMainExecutor(this))
+              }
+
+              @OptIn(ExperimentalGetImage::class)
+              private fun analyzeLiveFrame(imageProxy: ImageProxy) {
+                  try {
+                      if (!isAnalyzingFrame.compareAndSet(false, true)) {
+                          return
+                      }
+                      val mediaImage = imageProxy.image
+                      if (mediaImage == null) {
+                          isAnalyzingFrame.set(false)
+                          return
+                      }
+
+                      val rotation = imageProxy.imageInfo.rotationDegrees
+                      val inputImage = InputImage.fromMediaImage(mediaImage, rotation)
+                      val mask = Tasks.await(streamSegmenter.process(inputImage))
+                      val maskBitmap = buildLiveDepthMaskBitmap(mask.buffer, mask.width, mask.height, rotation)
+
+                      runOnUiThread {
+                          if (maskBitmap != null) {
+                              liveAiMaskView.setImageBitmap(maskBitmap)
+                              liveAiMaskView.visibility = View.VISIBLE
+                          } else {
+                              liveAiMaskView.visibility = View.GONE
+                          }
+                      }
+                  } catch (_: Exception) {
+                      // Keep live preview running smoothly if a frame fails analysis.
+                  } finally {
+                      isAnalyzingFrame.set(false)
+                      imageProxy.close()
+                  }
+              }
+
+              private fun buildLiveDepthMaskBitmap(
+                  buffer: FloatBuffer,
+                  maskWidth: Int,
+                  maskHeight: Int,
+                  rotationDegrees: Int
+              ): Bitmap? {
+                  if (maskWidth <= 0 || maskHeight <= 0 || buffer.capacity() < maskWidth * maskHeight) {
+                      return null
+                  }
+                  val values = FloatArray(maskWidth * maskHeight)
+                  buffer.rewind()
+                  buffer.get(values)
+
+                  var foregroundPixels = 0
+                  val pixels = IntArray(values.size)
+                  for (i in values.indices) {
+                      val conf = values[i]
+                      if (conf > 0.45f) {
+                          foregroundPixels++
+                          val alpha = ((conf - 0.35f) * 78f).toInt().coerceIn(0, 54)
+                          pixels[i] = Color.argb(alpha, 255, 238, 204)
+                      } else {
+                          val bgAlpha = ((0.45f - conf) * 70f).toInt().coerceIn(0, 44)
+                          pixels[i] = Color.argb(bgAlpha, 18, 22, 24)
+                      }
+                  }
+
+                  if (foregroundPixels < (values.size * 0.02f).toInt()) {
+                      return null
+                  }
+
+                  val rawBitmap = Bitmap.createBitmap(pixels, maskWidth, maskHeight, Bitmap.Config.ARGB_8888)
+                  if (rotationDegrees == 0) return rawBitmap
+
+                  val matrix = Matrix().apply { postRotate(rotationDegrees.toFloat()) }
+                  val rotated = Bitmap.createBitmap(rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true)
+                  if (!rawBitmap.isRecycled && rotated != rawBitmap) rawBitmap.recycle()
+                  return rotated
+              }
+
+              private fun setupExposureControl() {
+                  val exposureState = camera?.cameraInfo?.exposureState ?: return
+                  if (!exposureState.isExposureCompensationSupported) return
+
+                  val range = exposureState.exposureCompensationRange
+                  exposureSlider.max = (range.upper - range.lower).coerceAtLeast(1)
+                  val zeroIndex = (-range.lower).coerceIn(0, exposureSlider.max)
+                  exposureSlider.progress = zeroIndex
+                  currentEvIndex = (zeroIndex + range.lower).coerceIn(range.lower, range.upper)
+                  updateStatusBadge()
+
+                  exposureSlider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                      override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                          if (fromUser) {
+                              val index = (progress + range.lower).coerceIn(range.lower, range.upper)
+                              currentEvIndex = index
+                              camera?.cameraControl?.setExposureCompensationIndex(index)
+                              updateStatusBadge()
+                          }
+                      }
+
+                      override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                      override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+                  })
+              }
+
+              private fun captureFastPhoto() {
+                  val capture = imageCapture ?: return
+                  isCapturing = true
+                  val targetFrames = if (currentMode == PhotoMode.PHOTO) 1 else 2
+
+                  updateStatusBadge("Processing...")
+
+                  val capturedBitmaps = mutableListOf<Bitmap>()
+                  val completedCount = AtomicInteger(0)
+
+                  fun captureNextFrame() {
+                      if (completedCount.get() >= targetFrames) {
+                          uiScope.launch {
+                              processAndSave(capturedBitmaps)
+                          }
+                          return
+                      }
+
+                      capture.takePicture(
+                          ContextCompat.getMainExecutor(this),
+                          object : ImageCapture.OnImageCapturedCallback() {
+                              override fun onCaptureSuccess(image: ImageProxy) {
+                                  val rotation = image.imageInfo.rotationDegrees
+                                  val bmp = imageProxyToRotatedBitmap(image, rotation)
+                                  image.close()
+                                  if (bmp != null) {
+                                      synchronized(capturedBitmaps) {
+                                          capturedBitmaps.add(bmp)
+                                      }
+                                  }
+                                  completedCount.incrementAndGet()
+                                  captureNextFrame()
+                              }
+
+                              override fun onError(exception: ImageCaptureException) {
+                                  completedCount.incrementAndGet()
+                                  captureNextFrame()
+                              }
+                          }
+                      )
+                  }
+
+                  captureNextFrame()
+              }
+
+              private fun imageProxyToRotatedBitmap(image: ImageProxy, rotationDegrees: Int): Bitmap? {
+                  return try {
+                      val buffer = image.planes[0].buffer
+                      val bytes = ByteArray(buffer.remaining())
+                      buffer.get(bytes)
+                      val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+                      if (rotationDegrees == 0) {
+                          decoded
+                      } else {
+                          val matrix = Matrix().apply { postRotate(rotationDegrees.toFloat()) }
+                          val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+                          if (!decoded.isRecycled && rotated != decoded) decoded.recycle()
+                          rotated
+                      }
+                  } catch (_: Exception) {
+                      null
+                  }
+              }
+
+              private suspend fun processAndSave(frames: List<Bitmap>) = withContext(Dispatchers.Default) {
+                  try {
+                      if (frames.isEmpty()) {
+                          withContext(Dispatchers.Main) {
+                              isCapturing = false
+                              updateStatusBadge("Capture failed")
+                          }
+                          return@withContext
+                      }
+
+                      val baseBitmap = if (frames.size == 1) {
+                          frames.first().copy(Bitmap.Config.ARGB_8888, true)
+                      } else {
+                          mergeFramesFast(frames)
+                      }
+
+                      val finalBitmap = applyNaturalPolishWithSegmentation(baseBitmap, activeStyle(), currentMode)
+                      val savedOk = saveBitmapToGallery(finalBitmap)
+
+                      frames.forEach { if (!it.isRecycled) it.recycle() }
+                      if (!baseBitmap.isRecycled && baseBitmap != finalBitmap) baseBitmap.recycle()
+                      if (!finalBitmap.isRecycled) finalBitmap.recycle()
+
+                      withContext(Dispatchers.Main) {
+                          isCapturing = false
+                          updateStatusBadge(if (savedOk) "Saved" else "Save error")
+                          Toast.makeText(
+                              this@MainActivity,
+                              if (savedOk) "Saved to Pictures/iClearCamera" else "Could not save photo",
+                              Toast.LENGTH_SHORT
+                          ).show()
+                      }
+                  } catch (e: Exception) {
+                      withContext(Dispatchers.Main) {
+                          isCapturing = false
+                          updateStatusBadge("Error")
+                          Toast.makeText(this@MainActivity, "Processing error: ${e.message}", Toast.LENGTH_SHORT).show()
+                      }
+                  }
+              }
+
+              private fun mergeFramesFast(frames: List<Bitmap>): Bitmap {
+                  if (frames.size == 1) return frames.first().copy(Bitmap.Config.ARGB_8888, true)
+
+                  val width = frames.first().width
+                  val height = frames.first().height
+                  val validFrames = frames.filter { it.width == width && it.height == height }
+                  if (validFrames.size <= 1) return frames.first().copy(Bitmap.Config.ARGB_8888, true)
+
+                  val count = validFrames.size
+                  val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                  val rowBuffers = validFrames.map { IntArray(width) }
+                  val outRow = IntArray(width)
+
+                  for (y in 0 until height) {
+                      for (fIdx in 0 until count) {
+                          validFrames[fIdx].getPixels(rowBuffers[fIdx], 0, width, 0, y, width, 1)
+                      }
+                      for (x in 0 until width) {
+                          var sumR = 0
+                          var sumG = 0
+                          var sumB = 0
+                          for (fIdx in 0 until count) {
+                              val px = rowBuffers[fIdx][x]
+                              sumR += Color.red(px)
+                              sumG += Color.green(px)
+                              sumB += Color.blue(px)
+                          }
+                          val r = (sumR / count).coerceIn(0, 255)
+                          val g = (sumG / count).coerceIn(0, 255)
+                          val b = (sumB / count).coerceIn(0, 255)
+                          outRow[x] = Color.rgb(r, g, b)
+                      }
+                      out.setPixels(outRow, 0, width, 0, y, width, 1)
+                  }
+                  return out
+              }
+
+              private fun applyNaturalPolishWithSegmentation(
+                  source: Bitmap,
+                  style: ClarityStyle,
+                  mode: PhotoMode
+              ): Bitmap {
+                  val gradedSubject = applyStyleGrade(source, style)
+                  val enhancedSubject = applyGentleSkinSmoothing(gradedSubject, mode)
+                  if (!gradedSubject.isRecycled && gradedSubject != enhancedSubject) {
+                      gradedSubject.recycle()
+                  }
+                  val softBackground = createSoftBackground(source, mode)
+
+                  return try {
+                      val inputImage = InputImage.fromBitmap(source, 0)
+                      val segmentationMask = Tasks.await(captureSegmenter.process(inputImage))
+                      val maskBuffer: FloatBuffer = segmentationMask.buffer
+                      val maskWidth = segmentationMask.width
+                      val maskHeight = segmentationMask.height
+
+                      if (maskWidth <= 0 || maskHeight <= 0 || maskBuffer.capacity() < maskWidth * maskHeight) {
+                          if (!softBackground.isRecycled) softBackground.recycle()
+                          return enhancedSubject
+                      }
+
+                      val maskArray = FloatArray(maskWidth * maskHeight)
+                      maskBuffer.rewind()
+                      maskBuffer.get(maskArray)
+
+                      val width = source.width
+                      val height = source.height
+                      val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                      val fgRow = IntArray(width)
+                      val bgRow = IntArray(width)
+                      val outRow = IntArray(width)
+
+                      for (y in 0 until height) {
+                          enhancedSubject.getPixels(fgRow, 0, width, 0, y, width, 1)
+                          softBackground.getPixels(bgRow, 0, width, 0, y, width, 1)
+                          val my = ((y.toFloat() / height) * maskHeight).toInt().coerceIn(0, maskHeight - 1)
+
+                          for (x in 0 until width) {
+                              val mx = ((x.toFloat() / width) * maskWidth).toInt().coerceIn(0, maskWidth - 1)
+                              val rawConf = maskArray[my * maskWidth + mx]
+                              val personWeight = if (mode == PhotoMode.PORTRAIT) {
+                                  ((rawConf - 0.35f) / 0.45f).coerceIn(0f, 1f)
+                              } else {
+                                  ((rawConf - 0.45f) / 0.45f).coerceIn(0f, 1f)
+                              }
+
+                              val fgPx = fgRow[x]
+                              val bgPx = bgRow[x]
+                              val r = (Color.red(fgPx) * personWeight + Color.red(bgPx) * (1f - personWeight))
+                                  .toInt().coerceIn(0, 255)
+                              val g = (Color.green(fgPx) * personWeight + Color.green(bgPx) * (1f - personWeight))
+                                  .toInt().coerceIn(0, 255)
+                              val b = (Color.blue(fgPx) * personWeight + Color.blue(bgPx) * (1f - personWeight))
+                                  .toInt().coerceIn(0, 255)
+                              outRow[x] = Color.rgb(r, g, b)
+                          }
+                          result.setPixels(outRow, 0, width, 0, y, width, 1)
+                      }
+
+                      if (!enhancedSubject.isRecycled) enhancedSubject.recycle()
+                      if (!softBackground.isRecycled) softBackground.recycle()
+                      result
+                  } catch (_: Exception) {
+                      if (!softBackground.isRecycled) softBackground.recycle()
+                      enhancedSubject
+                  }
+              }
+
+              private fun applyGentleSkinSmoothing(source: Bitmap, mode: PhotoMode): Bitmap {
+                  val scale = if (mode == PhotoMode.PORTRAIT) 0.32f else 0.24f
+                  val blendStrength = if (mode == PhotoMode.PORTRAIT) 0.34f else 0.20f
+                  val smallW = (source.width * scale).toInt().coerceAtLeast(16)
+                  val smallH = (source.height * scale).toInt().coerceAtLeast(16)
+                  val small = Bitmap.createScaledBitmap(source, smallW, smallH, true)
+                  val softPass = Bitmap.createScaledBitmap(small, source.width, source.height, true)
+                  if (!small.isRecycled && small != softPass) small.recycle()
+
+                  val out = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+                  val sharpRow = IntArray(source.width)
+                  val softRow = IntArray(source.width)
+                  val outRow = IntArray(source.width)
+
+                  for (y in 0 until source.height) {
+                      source.getPixels(sharpRow, 0, source.width, 0, y, source.width, 1)
+                      softPass.getPixels(softRow, 0, source.width, 0, y, source.width, 1)
+                      for (x in 0 until source.width) {
+                          val sp = sharpRow[x]
+                          val bp = softRow[x]
+                          val r = (Color.red(sp) * (1f - blendStrength) + Color.red(bp) * blendStrength)
+                              .toInt().coerceIn(0, 255)
+                          val g = (Color.green(sp) * (1f - blendStrength) + Color.green(bp) * blendStrength)
+                              .toInt().coerceIn(0, 255)
+                          val b = (Color.blue(sp) * (1f - blendStrength) + Color.blue(bp) * blendStrength)
+                              .toInt().coerceIn(0, 255)
+                          outRow[x] = Color.rgb(r, g, b)
+                      }
+                      out.setPixels(outRow, 0, source.width, 0, y, source.width, 1)
+                  }
+
+                  if (!softPass.isRecycled && softPass != out) softPass.recycle()
+                  return out
+              }
+
+              private fun createSoftBackground(source: Bitmap, mode: PhotoMode): Bitmap {
+                  val downScale = if (mode == PhotoMode.PORTRAIT) 0.14f else 0.22f
+                  val smallW = (source.width * downScale).toInt().coerceAtLeast(16)
+                  val smallH = (source.height * downScale).toInt().coerceAtLeast(16)
+                  val small = Bitmap.createScaledBitmap(source, smallW, smallH, true)
+                  val upscaled = Bitmap.createScaledBitmap(small, source.width, source.height, true)
+                  if (!small.isRecycled && small != upscaled) small.recycle()
+
+                  val tinted = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+                  val canvas = Canvas(tinted)
+                  val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                  val matrix = ColorMatrix().apply {
+                      setSaturation(0.95f)
+                      postConcat(
+                          ColorMatrix(
+                              floatArrayOf(
+                                  0.96f, 0f, 0f, 0f, -2f,
+                                  0f, 0.96f, 0f, 0f, -2f,
+                                  0f, 0f, 0.97f, 0f, -2f,
+                                  0f, 0f, 0f, 1f, 0f
+                              )
+                          )
+                      )
+                  }
+                  paint.colorFilter = ColorMatrixColorFilter(matrix)
+                  canvas.drawBitmap(upscaled, 0f, 0f, paint)
+                  if (!upscaled.isRecycled && upscaled != tinted) upscaled.recycle()
+                  return tinted
+              }
+
+              private fun applyStyleGrade(source: Bitmap, style: ClarityStyle): Bitmap {
+                  val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+                  val canvas = Canvas(result)
+                  val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+                  val matrix = ColorMatrix().apply {
+                      when (style) {
+                          ClarityStyle.ICCLEAR_NATURAL -> {
+                              setSaturation(1.10f)
+                              postConcat(
+                                  ColorMatrix(
+                                      floatArrayOf(
+                                          1.08f, 0f, 0f, 0f, 9f,
+                                          0f, 1.05f, 0f, 0f, 5f,
+                                          0f, 0f, 1.01f, 0f, 0f,
+                                          0f, 0f, 0f, 1f, 0f
+                                      )
+                                  )
+                              )
+                          }
+                          ClarityStyle.PRO_LIGHT -> {
+                              setSaturation(1.08f)
+                              postConcat(
+                                  ColorMatrix(
+                                      floatArrayOf(
+                                          1.07f, 0f, 0f, 0f, 3f,
+                                          0f, 1.07f, 0f, 0f, 3f,
+                                          0f, 0f, 1.07f, 0f, 2f,
+                                          0f, 0f, 0f, 1f, 0f
+                                      )
+                                  )
+                              )
+                          }
+                          ClarityStyle.VIVID_SCENE -> {
+                              setSaturation(1.15f)
+                              postConcat(
+                                  ColorMatrix(
+                                      floatArrayOf(
+                                          1.05f, 0f, 0f, 0f, 5f,
+                                          0f, 1.05f, 0f, 0f, 4f,
+                                          0f, 0f, 1.02f, 0f, 1f,
+                                          0f, 0f, 0f, 1f, 0f
+                                      )
+                                  )
+                              )
+                          }
+                          ClarityStyle.CINEMA_WARM -> {
+                              setSaturation(1.11f)
+                              postConcat(
+                                  ColorMatrix(
+                                      floatArrayOf(
+                                          1.09f, 0f, 0f, 0f, 10f,
+                                          0f, 1.04f, 0f, 0f, 5f,
+                                          0f, 0f, 0.96f, 0f, -2f,
+                                          0f, 0f, 0f, 1f, 0f
+                                      )
+                                  )
+                              )
+                          }
+                      }
+                  }
+
+                  paint.colorFilter = ColorMatrixColorFilter(matrix)
+                  canvas.drawBitmap(source, 0f, 0f, paint)
+                  return result
+              }
+
+              private fun saveBitmapToGallery(bitmap: Bitmap): Boolean {
+                  return try {
+                      val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(System.currentTimeMillis())
+                      val values = ContentValues().apply {
+                          put(MediaStore.MediaColumns.DISPLAY_NAME, "iClear_$stamp")
+                          put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                          if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P) {
+                              put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/iClearCamera")
+                          }
+                      }
+                      val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+                      contentResolver.openOutputStream(uri)?.use { out ->
+                          val stream = ByteArrayOutputStream()
+                          bitmap.compress(Bitmap.CompressFormat.JPEG, 96, stream)
+                          out.write(stream.toByteArray())
+                      } ?: return false
+                      true
+                  } catch (_: Exception) {
+                      false
+                  }
+              }
           }
-          KOTLIN_EOF
-      - name: Generate Gradle Wrapper
-        run: gradle wrapper --gradle-version 8.11.1
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --stacktrace
-      - name: Upload APK
+          EOF
+
+      - name: Initialize Gradle Wrapper & Build Debug APK
+        run: |
+          gradle wrapper --gradle-version 8.11.1
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload iClear APK
         uses: actions/upload-artifact@v4
         with:
-          name: iClear-Camera-Debug-APK
+          name: iClear-Camera-Photo-Debug-APK
           path: app/build/outputs/apk/debug/app-debug.apk
