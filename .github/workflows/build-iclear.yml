@@ -102,7 +102,6 @@ jobs:
               implementation("androidx.camera:camera-camera2:$cameraxVersion")
               implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
               implementation("androidx.camera:camera-view:$cameraxVersion")
-              implementation("androidx.camera:camera-extensions:$cameraxVersion")
           }
           EOF
 
@@ -169,7 +168,6 @@ jobs:
                   android:layout_height="match_parent"
                   app:scaleType="fillCenter" />
 
-              <!-- Live Style Tone Tint Overlay -->
               <View
                   android:id="@+id/liveStyleOverlay"
                   android:layout_width="match_parent"
@@ -177,7 +175,6 @@ jobs:
                   android:background="#00000000"
                   android:clickable="false" />
 
-              <!-- Tap-to-Focus Reticle -->
               <View
                   android:id="@+id/focusReticle"
                   android:layout_width="76dp"
@@ -186,7 +183,6 @@ jobs:
                   android:visibility="gone"
                   android:clickable="false" />
 
-              <!-- Rule of Thirds 3x3 Grid Overlay -->
               <LinearLayout
                   android:id="@+id/gridOverlay"
                   android:layout_width="match_parent"
@@ -220,7 +216,6 @@ jobs:
                       android:background="#00000000" />
               </LinearLayout>
 
-              <!-- Top Utility Bar -->
               <LinearLayout
                   android:id="@+id/topBar"
                   android:layout_width="match_parent"
@@ -276,7 +271,6 @@ jobs:
                       android:textSize="11sp" />
               </LinearLayout>
 
-              <!-- Status / Live Telemetry Pill -->
               <TextView
                   android:id="@+id/statusBadge"
                   android:layout_width="wrap_content"
@@ -293,7 +287,6 @@ jobs:
                   app:layout_constraintStart_toStartOf="parent"
                   app:layout_constraintTop_toBottomOf="@id/topBar" />
 
-              <!-- Countdown Overlay -->
               <TextView
                   android:id="@+id/countdownText"
                   android:layout_width="wrap_content"
@@ -308,7 +301,6 @@ jobs:
                   app:layout_constraintStart_toStartOf="parent"
                   app:layout_constraintTop_toTopOf="parent" />
 
-              <!-- Zoom Preset Row -->
               <LinearLayout
                   android:id="@+id/zoomRow"
                   android:layout_width="wrap_content"
@@ -361,7 +353,6 @@ jobs:
                       android:textSize="11sp" />
               </LinearLayout>
 
-              <!-- Exposure / Brightness Slider -->
               <LinearLayout
                   android:id="@+id/exposureBar"
                   android:layout_width="match_parent"
@@ -391,7 +382,6 @@ jobs:
                       android:layout_weight="1" />
               </LinearLayout>
 
-              <!-- Photo Modes Row -->
               <LinearLayout
                   android:id="@+id/modeRow"
                   android:layout_width="wrap_content"
@@ -434,7 +424,6 @@ jobs:
                       android:textSize="11sp" />
               </LinearLayout>
 
-              <!-- Shutter & Lens Flip Row -->
               <LinearLayout
                   android:id="@+id/shutterRow"
                   android:layout_width="match_parent"
@@ -508,8 +497,6 @@ jobs:
           import androidx.camera.core.Preview
           import androidx.camera.core.resolutionselector.ResolutionSelector
           import androidx.camera.core.resolutionselector.ResolutionStrategy
-          import androidx.camera.extensions.ExtensionMode
-          import androidx.camera.extensions.ExtensionsManager
           import androidx.camera.lifecycle.ProcessCameraProvider
           import androidx.camera.view.PreviewView
           import androidx.core.content.ContextCompat
@@ -550,7 +537,8 @@ jobs:
               private var lensFacing = CameraSelector.LENS_FACING_BACK
               private var flashMode = ImageCapture.FLASH_MODE_OFF
               private var currentMode = PhotoMode.PHOTO
-              private var currentStyle = ClarityStyle.IPHONE_PRO
+              private var styleIndex = 0
+              private val styles = ClarityStyle.values()
               private var currentZoomRatio = 1.0f
               private var currentEvIndex = 0
               private var timerSeconds = 0
@@ -609,6 +597,8 @@ jobs:
                   uiScope.cancel()
               }
 
+              private fun activeStyle(): ClarityStyle = styles[styleIndex]
+
               private fun setupControls() {
                   val flashBtn = findViewById<Button>(R.id.flashToggleBtn)
                   flashBtn.setOnClickListener {
@@ -647,11 +637,10 @@ jobs:
                   }
 
                   val styleBtn = findViewById<Button>(R.id.styleCycleBtn)
-                  styleBtn.text = currentStyle.label
+                  styleBtn.text = activeStyle().label
                   styleBtn.setOnClickListener {
-                      val values = ClarityStyle.entries
-                      currentStyle = values[(currentStyle.ordinal + 1) % values.size]
-                      styleBtn.text = currentStyle.label
+                      styleIndex = (styleIndex + 1) % styles.size
+                      styleBtn.text = activeStyle().label
                       applyLiveStyleVisuals()
                       updateStatusBadge()
                   }
@@ -731,7 +720,7 @@ jobs:
               }
 
               private fun applyLiveStyleVisuals() {
-                  liveStyleOverlay.setBackgroundColor(currentStyle.overlayColor)
+                  liveStyleOverlay.setBackgroundColor(activeStyle().overlayColor)
               }
 
               private fun highlightModeButton(active: PhotoMode) {
@@ -768,7 +757,7 @@ jobs:
               private fun updateStatusBadge(extra: String? = null) {
                   val zoomText = String.format(Locale.US, "%.1fx", currentZoomRatio)
                   val evText = if (currentEvIndex > 0) "+$currentEvIndex" else "$currentEvIndex"
-                  val base = "iClear ${currentMode.name} • ${currentStyle.label} • $zoomText • EV $evText"
+                  val base = "iClear ${currentMode.name} • ${activeStyle().label} • $zoomText • EV $evText"
                   statusBadge.text = if (extra != null) "$base • $extra" else base
               }
 
@@ -820,45 +809,20 @@ jobs:
                           .setFlashMode(flashMode)
                           .build()
 
-                      if (currentMode == PhotoMode.PHOTO) {
-                          try {
-                              cameraProvider.unbindAll()
-                              camera = cameraProvider.bindToLifecycle(this, baseSelector, preview, imageCapture)
-                              currentZoomRatio = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1.0f
-                              updateStatusBadge("MaxRes")
-                              setupExposureControl()
-                          } catch (e: Exception) {
-                              Toast.makeText(this, "Camera init failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                      try {
+                          cameraProvider.unbindAll()
+                          camera = cameraProvider.bindToLifecycle(this, baseSelector, preview, imageCapture)
+                          currentZoomRatio = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1.0f
+                          val tag = when (currentMode) {
+                              PhotoMode.PHOTO -> "MaxRes"
+                              PhotoMode.PORTRAIT -> "Portrait Blend"
+                              PhotoMode.NIGHT -> "Night Blend"
                           }
-                          return@addListener
+                          updateStatusBadge(tag)
+                          setupExposureControl()
+                      } catch (e: Exception) {
+                          Toast.makeText(this, "Camera init failed: ${e.message}", Toast.LENGTH_SHORT).show()
                       }
-
-                      val extensionsFuture = ExtensionsManager.getInstanceAsync(this, cameraProvider)
-                      extensionsFuture.addListener({
-                          val extensionsManager = extensionsFuture.get()
-                          val desiredExtension = when (currentMode) {
-                              PhotoMode.PORTRAIT -> ExtensionMode.BOKEH
-                              PhotoMode.NIGHT -> ExtensionMode.NIGHT
-                              PhotoMode.PHOTO -> ExtensionMode.NONE
-                          }
-
-                          val finalSelector = if (extensionsManager.isExtensionAvailable(baseSelector, desiredExtension)) {
-                              updateStatusBadge("Ext On")
-                              extensionsManager.getExtensionEnabledCameraSelector(baseSelector, desiredExtension)
-                          } else {
-                              updateStatusBadge("2x Blend")
-                              baseSelector
-                          }
-
-                          try {
-                              cameraProvider.unbindAll()
-                              camera = cameraProvider.bindToLifecycle(this, finalSelector, preview, imageCapture)
-                              currentZoomRatio = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1.0f
-                              setupExposureControl()
-                          } catch (e: Exception) {
-                              Toast.makeText(this, "Camera init failed: ${e.message}", Toast.LENGTH_SHORT).show()
-                          }
-                      }, ContextCompat.getMainExecutor(this))
                   }, ContextCompat.getMainExecutor(this))
               }
 
@@ -966,7 +930,7 @@ jobs:
                       } else {
                           mergeFramesFast(frames)
                       }
-                      val styled = applyStyleGrade(baseBitmap, currentStyle)
+                      val styled = applyStyleGrade(baseBitmap, activeStyle())
                       val savedOk = saveBitmapToGallery(styled)
 
                       frames.forEach { if (!it.isRecycled) it.recycle() }
